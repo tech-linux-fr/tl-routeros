@@ -1,8 +1,8 @@
 # Historique des versions
 
-Numérotation **0.V.C** tant que le projet est en test : V change avec les nouvelles fonctions, C avec les correctifs.
+Numérotation **1.V.C** : V change avec les nouvelles fonctions, C avec les correctifs (sécurité et bugs).
 
-## 0.1.0
+## 1.0.0
 
 Première version de TL-RouterOS, routeur et pare-feu basé sur Alpine Linux (tient sur 1 Go, tourne en RAM).
 

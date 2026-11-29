@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Telecharge des paquets Alpine et toutes leurs dependances, sans apk ni root.
 
-    apk-recuperer.py <miroir/branche> <arch> <dossier> paquet...
+    apk-recuperer.py [--monde <fichier>] <miroir/branche> <arch> <dossier> paquet...
+
+Un nom precede de "?" est facultatif (ignore s'il n'existe pas dans cette version
+d'Alpine). --monde ecrit les noms demandes qui existent (pour /etc/apk/world).
     ex. apk-recuperer.py https://dl-cdn.alpinelinux.org/alpine/v3.24 x86_64 fetch python3 nftables
 
 Lit les APKINDEX de main et community, resout les dependances (noms, so:, cmd:, pc:)
@@ -35,7 +38,7 @@ def nom(tok):
     return re.split(r"[<>=~]", tok, 1)[0]
 
 
-def resoudre(pkgs, demandes):
+def resoudre(pkgs, demandes, existe=None):
     par_nom, fournit = {}, {}
     for p in pkgs:
         par_nom.setdefault(p["P"], p)       # main avant community
@@ -51,7 +54,18 @@ def resoudre(pkgs, demandes):
         return par_nom.get(n) or fournit.get(n)
 
     choisis = {}
-    pile = list(demandes)
+    trouves = []
+    for d in demandes:
+        n = d.lstrip("?")
+        if trouver(n) is not None:
+            trouves.append(n)
+        elif d.startswith("?"):
+            print("facultatif absent de cette version : %s" % n)
+        else:
+            trouves.append(n)        # erreur signalee plus bas
+    if existe is not None:
+        existe.extend(trouves)
+    pile = list(trouves)
     manquants = []
 
     def ajouter(n):
@@ -85,11 +99,18 @@ def resoudre(pkgs, demandes):
 
 
 def main():
-    if len(sys.argv) < 5:
+    args = sys.argv[1:]
+    monde = None
+    if args[:1] == ["--monde"]:
+        monde, args = args[1], args[2:]
+    if len(args) < 4:
         sys.exit(__doc__)
-    base, arch, dest = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3]
+    base, arch, dest = args[0].rstrip("/"), args[1], args[2]
     os.makedirs(dest, exist_ok=True)
-    liste = resoudre(lire_index(base, arch), sys.argv[4:])
+    trouves = []
+    liste = resoudre(lire_index(base, arch), args[3:], trouves)
+    if monde:
+        open(monde, "w").write("\n".join(trouves) + "\n")
     n = 0
     for p in liste:
         f = "%s-%s.apk" % (p["P"], p["V"])

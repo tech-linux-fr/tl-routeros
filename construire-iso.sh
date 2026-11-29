@@ -37,7 +37,11 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$CACHE" "$CLES"
 
 # paquets du coeur, de l'installateur et des modules
-CORE="alpine-base python3 nftables dnsmasq iproute2 iproute2-tc iproute2-ss chrony openssh-server
+# socle Alpine nomme explicitement (l'initramfs installe ce "world" au demarrage) ;
+# "?" = facultatif selon la version d'Alpine (gestionnaire de /dev : mdev)
+BASE="alpine-base alpine-baselayout ?alpine-baselayout-data alpine-conf alpine-release openrc busybox busybox-openrc
+      ?busybox-suid ?busybox-binsh ?mdev-openrc ?mdev-conf ?busybox-mdev-openrc musl-utils apk-tools"
+CORE="python3 nftables dnsmasq iproute2 iproute2-tc iproute2-ss chrony openssh-server
       conntrack-tools tcpdump ethtool openssl kmod busybox-extras logrotate"
 INSTALL="sfdisk dosfstools syslinux mtools blkid"
 MODS="wireguard-tools openvpn easy-rsa strongswan ppp-pppoe net-snmp frr"
@@ -103,7 +107,8 @@ APK="$WORK/sbin/apk.static"                 # sert seulement a indexer (pas beso
 echo "==> Telechargement des paquets (coeur, installateur, modules)"
 # resolution des dependances sans apk ni root (outils/apk-recuperer.py)
 # shellcheck disable=SC2086
-python3 "$HERE/outils/apk-recuperer.py" "$MIRROR/$BRANCH" $ARCH "$WORK/fetch" $CORE $INSTALL $MODS
+python3 "$HERE/outils/apk-recuperer.py" --monde "$WORK/monde" "$MIRROR/$BRANCH" $ARCH "$WORK/fetch" $BASE $CORE $INSTALL
+python3 "$HERE/outils/apk-recuperer.py" "$MIRROR/$BRANCH" $ARCH "$WORK/fetch" $MODS
 AJOUT=0
 for f in "$WORK"/fetch/*.apk; do
   b=$(basename "$f")
@@ -160,7 +165,7 @@ echo "tl-router" > "$OVL/etc/hostname"
 printf '%s\n' "${TLR_DEPOT:-https://deb.tech-linux.fr/tlrouteros}" "$MIRROR/$BRANCH/main" "$MIRROR/$BRANCH/community" \
   > "$OVL/etc/apk/repositories"
 # shellcheck disable=SC2086
-printf '%s\n' $CORE $INSTALL tlrouter > "$OVL/etc/apk/world"
+{ cat "$WORK/monde"; echo tlrouter; } > "$OVL/etc/apk/world"
 touch "$OVL/etc/.default_boot_services"      # services Alpine de base crees au 1er demarrage
 for s in tlrouter tlrouter-guard tlrouter-web tlrouter-installateur dnsmasq sshd chronyd; do
   ln -sf "/etc/init.d/$s" "$OVL/etc/runlevels/default/$s"
@@ -192,6 +197,31 @@ EOF
 echo /usr/bin/tlrsh > "$OVL/etc/shells.tlr"
 tar -C "$OVL" --owner=0 --group=0 -czf "$TREE/tlrouter.apkovl.tar.gz" .
 
+# --------------------------------------------------------------- controle du demarrage
+# L'initramfs installe le "world" depuis le depot de l'ISO. On le simule ici : un paquet
+# introuvable ou en conflit ferait demarrer un systeme incomplet (vu en 3.24 : pas de /run).
+echo "==> Controle : installation du systeme au demarrage (simulation)"
+SIM="$WORK/sim"
+mkdir -p "$SIM/etc/apk/keys" "$SIM/lib/apk/db" "$SIM/var/cache/apk"
+cp "$OVL"/etc/apk/keys/*.pub "$SIM/etc/apk/keys/"
+: > "$SIM/lib/apk/db/installed"; : > "$SIM/lib/apk/db/triggers"; echo "$ARCH" > "$SIM/etc/apk/arch"
+cp "$OVL/etc/apk/world" "$SIM/etc/apk/world"
+# shellcheck disable=SC2046
+if "$APK" --root "$SIM" --arch $ARCH --repositories-file /dev/null -X "$TREE/apks" --no-network \
+     --simulate add $(cat "$OVL/etc/apk/world") > "$WORK/sim.log" 2>&1; then
+  echo "   ok : $(grep -c 'Installing' "$WORK/sim.log") paquets installes au demarrage"
+elif grep -qiE "unable to select|unsatisf|breaks|conflict|UNTRUSTED|no such package" "$WORK/sim.log"; then
+  echo "ERREUR : le systeme ne s'installerait pas en entier au demarrage :"
+  grep -iE "error|unable|breaks|conflict|untrusted|satisfies|required by|no such" "$WORK/sim.log" | head -40
+  exit 1
+else
+  echo "   simulation impossible ici (droits), controle ignore :"; tail -3 "$WORK/sim.log"
+fi
+for p in alpine-base alpine-baselayout openrc tlrouter; do
+  grep -q "Installing $p " "$WORK/sim.log" || ! grep -q Installing "$WORK/sim.log" \
+    || { echo "ERREUR : $p ne serait pas installe au demarrage"; exit 1; }
+done
+
 # --------------------------------------------------------------- 5. menus de demarrage
 echo "==> Menus de demarrage"
 SYSL="$TREE/boot/syslinux/syslinux.cfg"
@@ -220,7 +250,15 @@ LABEL serie
   INITRD $INITRD
   APPEND $APPEND console=tty0 console=ttyS0,115200
 EOF
-[ -f "$TREE/boot/syslinux/menu.c32" ] || sed -i 's/^UI menu.c32/# &/' "$SYSL"
+# sans menu.c32 (Alpine 3.24) : invite "boot:" avec un ecran d'aide, ecran par defaut apres 5 s
+if [ ! -f "$TREE/boot/syslinux/menu.c32" ]; then
+  if [ -f "$TREE/boot/syslinux/vesamenu.c32" ]; then sed -i 's/^UI menu.c32/UI vesamenu.c32/' "$SYSL"
+  else
+    sed -i 's/^UI menu.c32/DISPLAY boot.txt/' "$SYSL"
+    printf '\n  TL-RouterOS %s\n\n  ecran  : installer / demarrer (par defaut, dans 5 s)\n  serie  : installer par la console serie 115200 bauds\n\n' \
+      "$VERSION" > "$TREE/boot/syslinux/boot.txt"
+  fi
+fi
 if [ -f "$GRUB" ]; then
   cat > "$GRUB" <<EOF
 set timeout=5
@@ -245,6 +283,7 @@ xorriso -indev "$ISO" -outdev "$OUT" -boot_image any replay \
   -rm_r /apks /boot/syslinux/syslinux.cfg /boot/grub/grub.cfg -- \
   -map "$TREE/apks" /apks \
   -map "$SYSL" /boot/syslinux/syslinux.cfg \
+  $( [ -f "$TREE/boot/syslinux/boot.txt" ] && echo "-map $TREE/boot/syslinux/boot.txt /boot/syslinux/boot.txt" ) \
   $( [ -f "$GRUB" ] && echo "-map $GRUB /boot/grub/grub.cfg" ) \
   -map "$TREE/tlrouter.apkovl.tar.gz" /tlrouter.apkovl.tar.gz >/dev/null 2>&1
 ( cd "$SORTIE" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256" )
