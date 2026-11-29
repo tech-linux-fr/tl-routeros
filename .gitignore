@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+cles/
+build/
+*.iso
+depot/

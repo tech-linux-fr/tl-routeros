@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# TL-RouterOS : gardien (bascule WAN, DDNS, fqdn, relance des clients)
+description="TL-RouterOS - gardien"
+supervisor=supervise-daemon
+command=/usr/bin/tlrouter
+command_args="guard"
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	need tlrouter
+}

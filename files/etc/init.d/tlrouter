@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# TL-RouterOS : nomme les ports et applique la configuration au demarrage
+description="TL-RouterOS - configuration du routeur"
+
+depend() {
+	need localmount
+	after modules sysctl
+	before net dnsmasq sshd chronyd
+	provide net
+}
+
+start() {
+	ebegin "TL-RouterOS : application de la configuration"
+	/usr/bin/tlrouter boot
+	eend $?
+}

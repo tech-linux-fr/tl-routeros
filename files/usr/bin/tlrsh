@@ -1,0 +1,3 @@
+#!/bin/sh
+# shell de connexion des administrateurs : directement la CLI
+exec /usr/bin/tlrouter cli

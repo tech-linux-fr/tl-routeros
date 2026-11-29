@@ -1,0 +1,3 @@
+#!/bin/sh
+# appele par udhcpc (busybox) a chaque evenement du bail
+exec /usr/bin/tlrouter dhcp-event "$1"

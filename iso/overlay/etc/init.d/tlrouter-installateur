@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# TL-RouterOS : installateur, lance une fois au demarrage de l'ISO
+description="TL-RouterOS - installation"
+
+depend() {
+	after tlrouter
+	before local
+}
+
+start() {
+	# la console : ecran, ou port serie si console=ttyS0 au demarrage
+	tty=/dev/tty1
+	grep -q 'console=ttyS' /proc/cmdline && tty=/dev/console
+	/usr/lib/tlrouter/installateur.sh <"$tty" >"$tty" 2>&1
+	return 0
+}

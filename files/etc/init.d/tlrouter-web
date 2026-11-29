@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# TL-RouterOS : interface web HTTPS et portail captif
+description="TL-RouterOS - interface web"
+supervisor=supervise-daemon
+command=/usr/bin/tlrouter
+command_args="web"
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	need tlrouter
+}

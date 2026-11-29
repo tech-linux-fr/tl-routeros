@@ -1,0 +1,4 @@
+#!/bin/sh
+# TL-RouterOS : point d'entree du moteur
+export PYTHONPATH=/usr/lib/tlrouter${PYTHONPATH:+:$PYTHONPATH}
+exec python3 -m tlrouter "$@"
