@@ -11,9 +11,11 @@
 #     WWW/x86_64/tlrouter-<version>-r0.apk + APKINDEX.tar.gz signe   (mises a jour des routeurs)
 #     WWW/iso/TL-RouterOS-<version>-x86_64.iso + .sha256            (installation)
 #     WWW/tlrouter-depot.rsa.pub, WWW/installer.sh
+#     Release GitHub vX.Y.Z : ISO, paquet, cle publique (+ .sha256), notes = CHANGELOG.md
 #  L'index est ecrit en dernier : srv-depot publie quand x86_64/APKINDEX.tar.gz existe.
 #
-#  Publier une version : changer VERSION dans tlrouter/cli.py, pousser sur main.
+#  Publier une version : changer VERSION dans tlrouter/cli.py, ajouter "## X.Y.Z"
+#  en tete de CHANGELOG.md, pousser sur main.
 # =============================================================================
 set -euo pipefail
 : "${DEPOT:?}" "${CLES:?}" "${CACHE:?}" "${WWW:?}"
@@ -22,7 +24,34 @@ VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$DEPOT/tlrouter/cli.py")
 [ -n "$VERSION" ] || { echo "VERSION introuvable dans tlrouter/cli.py"; exit 1; }
 ISO="TL-RouterOS-$VERSION-x86_64.iso"
 
+TAG="v$VERSION"
+
+# Release GitHub a partir des fichiers publies (rattrapee si elle manque)
+release() {
+  [ -n "${GH_REPO:-}" ] && [ -n "${GH_TOKEN:-}" ] || { echo "GH_REPO/GH_TOKEN absents : pas de Release"; return 0; }
+  export GH_REPO GH_TOKEN
+  gh release view "$TAG" >/dev/null 2>&1 && return 0
+  local R APK NOTES
+  R=$(mktemp -d)
+  APK=$(ls "$WWW/x86_64/tlrouter-$VERSION-r"*.apk | sort -V | tail -1)
+  cp "$WWW/iso/$ISO" "$APK" "$WWW/tlrouter-depot.rsa.pub" "$R/"
+  ( cd "$R" && for f in *; do sha256sum "$f" > "$f.sha256"; done )
+  NOTES=$(sed -n "/^## $VERSION\$/,/^## /{/^## /d;p}" "$DEPOT/CHANGELOG.md" 2>/dev/null | sed '/./,$!d')
+  [ -n "$NOTES" ] || NOTES="TL-RouterOS $VERSION"
+  NOTES="$NOTES
+
+---
+**Installation** : ISO ci-dessous (Rufus en mode DD, Etcher, Ventoy, ou VM), puis https://192.168.1.99 sur port2.
+**Mises a jour** : depot apk signe $DEPOT_URL (\`execute update now\` sur le routeur).
+**Alpine existante** : \`wget -qO- $DEPOT_URL/installer.sh | sh\`"
+  gh release create "$TAG" "$R"/* --target "$(git -C "$DEPOT" rev-parse HEAD)" \
+    --title "TL-RouterOS $VERSION" --notes "$NOTES"
+  echo "==> Release $TAG publiee sur github.com/$GH_REPO"
+  rm -rf "$R"
+}
+
 if ls "$WWW/x86_64/tlrouter-$VERSION-r"*.apk >/dev/null 2>&1 && [ -f "$WWW/iso/$ISO" ]; then
+  release
   echo "TL-RouterOS $VERSION deja publie"
   exit 0
 fi
@@ -43,3 +72,4 @@ mv "$T/$ISO" "$T/$ISO.sha256" "$WWW/iso/"
 # garder les 3 dernieres ISO Alpine du cache
 ls -t "$CACHE"/alpine-standard-*.iso 2>/dev/null | tail -n +4 | xargs -r rm -f
 echo "==> Publie : $DEPOT_URL/x86_64/ et $DEPOT_URL/iso/$ISO"
+release

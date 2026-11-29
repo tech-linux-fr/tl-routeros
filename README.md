@@ -112,6 +112,8 @@ construction lancer tlrouteros
 construction sauvegarder tlrouteros
 ```
 
+Chaque nouvelle `VERSION` (avec sa section `## X.Y.Z` dans `CHANGELOG.md`) publie aussi une **Release GitHub** avec l'ISO, le paquet et la clé publique.
+
 **À la main**, ailleurs : `bash outils/depot-apk.sh publier cles depot 0`, puis servir `depot/` en HTTPS.
 
 L'ISO contient le même paquet et la même clé : un routeur installé se met à jour avec `execute update now`.
