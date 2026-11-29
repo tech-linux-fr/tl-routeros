@@ -97,20 +97,13 @@ curl -fsSL "$MIRROR/$BRANCH/main/$ARCH/APKINDEX.tar.gz" | tar -xzO APKINDEX > "$
 APKV=$(awk '/^P:apk-tools-static$/ {f=1} f && /^V:/ {print substr($0,3); exit}' "$WORK/APKINDEX")
 curl -fsSL "$MIRROR/$BRANCH/main/$ARCH/apk-tools-static-$APKV.apk" -o "$WORK/apk-static.apk"
 tar -xzf "$WORK/apk-static.apk" -C "$WORK" sbin/apk.static 2>/dev/null
-[ -x "$WORK/sbin/apk.static" ] || { echo "apk.static introuvable"; exit 1; }
-# hors root (serveur de construction) : apk travaille dans son dossier sans changer les proprietaires
-if [ "$(id -u)" = 0 ]; then APK="$WORK/sbin/apk.static"
-else printf '#!/bin/sh\nexec "%s" --usermode "$@"\n' "$WORK/sbin/apk.static" > "$WORK/apk"; chmod 755 "$WORK/apk"; APK="$WORK/apk"; fi
+APK="$WORK/sbin/apk.static"                 # sert seulement a indexer (pas besoin de root)
+[ -x "$APK" ] || { echo "apk.static introuvable"; exit 1; }
 
 echo "==> Telechargement des paquets (coeur, installateur, modules)"
-ROOTFS="$WORK/rootfs"
-mkdir -p "$ROOTFS/etc/apk/keys"
-cp "$KEYS"/*.pub "$ROOTFS/etc/apk/keys/"
-printf '%s\n' "$MIRROR/$BRANCH/main" "$MIRROR/$BRANCH/community" > "$ROOTFS/etc/apk/repositories"
-"$APK" --root "$ROOTFS" --arch $ARCH --initdb --no-progress -q update
-mkdir -p "$WORK/fetch"
+# resolution des dependances sans apk ni root (outils/apk-recuperer.py)
 # shellcheck disable=SC2086
-"$APK" --root "$ROOTFS" --arch $ARCH --no-progress -q fetch -R -o "$WORK/fetch" $CORE $INSTALL $MODS
+python3 "$HERE/outils/apk-recuperer.py" "$MIRROR/$BRANCH" $ARCH "$WORK/fetch" $CORE $INSTALL $MODS
 AJOUT=0
 for f in "$WORK"/fetch/*.apk; do
   b=$(basename "$f")
