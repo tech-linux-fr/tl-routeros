@@ -195,7 +195,13 @@ cat > "$OVL/etc/motd" <<EOF
 TL-RouterOS $VERSION - projet TECH-LINUX
 EOF
 echo /usr/bin/tlrsh > "$OVL/etc/shells.tlr"
-tar -C "$OVL" --owner=0 --group=0 -czf "$TREE/tlrouter.apkovl.tar.gz" .
+# chemins SANS "./" devant, comme lbu : l'initramfs passe cette liste a apk
+# (--overlay-from-stdin) pour proteger ces fichiers. Avec "./etc/inittab", apk ne les
+# reconnait pas, refuse d'ecraser /etc/inittab, /etc/issue... et abandonne
+# alpine-baselayout, busybox-openrc, mdev : systeme sans /run ni /dev au demarrage.
+# shellcheck disable=SC2046
+( cd "$OVL" && tar --owner=0 --group=0 --numeric-owner -czf "$TREE/tlrouter.apkovl.tar.gz" $(ls -A) )
+tar -tzf "$TREE/tlrouter.apkovl.tar.gz" | grep -q '^\./' && { echo "ERREUR : apkovl avec ./"; exit 1; }
 
 # --------------------------------------------------------------- controle du demarrage
 # L'initramfs installe le "world" depuis le depot de l'ISO. On le simule ici : un paquet
