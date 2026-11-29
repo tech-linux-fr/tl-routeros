@@ -66,9 +66,14 @@ site() {
   rm -rf "$S"
   python3 "$DEPOT/outils/site/generer-site.py" "$DEPOT" "$S" "$DEPOT_URL" "${GH_REPO:-}" --iso "$WWW/iso"
   mkdir -p "$WWW/site"
-  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -cf - -C "$S" . | gzip -9n > "$A.tmp"
-  if [ -f "$A" ] && [ -f "$A.sig" ] && cmp -s "$A.tmp" "$A"; then rm -f "$A.tmp"; return 0; fi
-  mv "$A.tmp" "$A"
+  # empreinte du contenu (archive a date fixe) : rien a faire si le site n'a pas change
+  local E
+  E=$(tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -cf - -C "$S" . | sha256sum | cut -d' ' -f1)
+  if [ -f "$A" ] && [ -f "$A.sig" ] && [ "$E" = "$(cat "$A.contenu" 2>/dev/null)" ]; then return 0; fi
+  # les fichiers prennent l'heure de cette construction : le serveur web copie avec
+  # rsync -t, qui ignore un fichier de meme taille et meme date (0.1.0 -> 1.0.0 : meme taille !)
+  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(date +%s)" -cf - -C "$S" . | gzip -9n > "$A.tmp"
+  mv "$A.tmp" "$A"; echo "$E" > "$A.contenu"
   gpg --homedir "$G" --batch --yes --pinentry-mode loopback --passphrase "" \
     --local-user "TL-RouterOS site" --detach-sign -o "$A.sig" "$A"
   echo "==> Site signe : $DEPOT_URL/site/site.tar.gz"
