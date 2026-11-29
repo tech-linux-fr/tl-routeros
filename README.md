@@ -114,6 +114,8 @@ construction sauvegarder tlrouteros
 
 Chaque nouvelle `VERSION` (avec sa section `## X.Y.Z` dans `CHANGELOG.md`) publie aussi une **Release GitHub** avec l'ISO, le paquet et la clé publique.
 
+Le **site** https://tl-router.tech-linux.fr est généré à chaque passage (`outils/site/generer-site.py`), signé GPG et récupéré par le serveur web, comme celui de TL-SwitchOS.
+
 **À la main**, ailleurs : `bash outils/depot-apk.sh publier cles depot 0`, puis servir `depot/` en HTTPS.
 
 L'ISO contient le même paquet et la même clé : un routeur installé se met à jour avec `execute update now`.

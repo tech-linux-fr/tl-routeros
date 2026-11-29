@@ -11,6 +11,8 @@
 #     WWW/x86_64/tlrouter-<version>-r0.apk + APKINDEX.tar.gz signe   (mises a jour des routeurs)
 #     WWW/iso/TL-RouterOS-<version>-x86_64.iso + .sha256            (installation)
 #     WWW/tlrouter-depot.rsa.pub, WWW/installer.sh
+#     WWW/site/site.tar.gz + .sig, WWW/depot.gpg : site tl-router.tech-linux.fr, signe (GPG),
+#                                                  recupere et verifie par le serveur web
 #     Release GitHub vX.Y.Z : ISO, paquet, cle publique (+ .sha256), notes = CHANGELOG.md
 #  L'index est ecrit en dernier : srv-depot publie quand x86_64/APKINDEX.tar.gz existe.
 #
@@ -50,7 +52,30 @@ release() {
   rm -rf "$R"
 }
 
+# site vitrine : regenere a chaque passage (suit le code), archive reproductible signee GPG.
+# Le serveur web ne republie que si l'archive change.
+site() {
+  local G="$CLES/gnupg" S="$CACHE/site" A="$WWW/site/site.tar.gz"
+  install -d -m 700 "$G"
+  if ! gpg --homedir "$G" --list-secret-keys "TL-RouterOS site" >/dev/null 2>&1; then
+    gpg --homedir "$G" --batch --pinentry-mode loopback --passphrase "" \
+      --quick-generate-key "TL-RouterOS site <noreply@tech-linux.fr>" rsa4096 sign never
+    echo "==> Cle GPG du site creee ($G, A SAUVEGARDER avec construction sauvegarder)"
+  fi
+  gpg --homedir "$G" --export "TL-RouterOS site" > "$WWW/depot.gpg.tmp" && mv "$WWW/depot.gpg.tmp" "$WWW/depot.gpg"
+  rm -rf "$S"
+  python3 "$DEPOT/outils/site/generer-site.py" "$DEPOT" "$S" "$DEPOT_URL" "${GH_REPO:-}" --iso "$WWW/iso"
+  mkdir -p "$WWW/site"
+  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -cf - -C "$S" . | gzip -9n > "$A.tmp"
+  if [ -f "$A" ] && [ -f "$A.sig" ] && cmp -s "$A.tmp" "$A"; then rm -f "$A.tmp"; return 0; fi
+  mv "$A.tmp" "$A"
+  gpg --homedir "$G" --batch --yes --pinentry-mode loopback --passphrase "" \
+    --local-user "TL-RouterOS site" --detach-sign -o "$A.sig" "$A"
+  echo "==> Site signe : $DEPOT_URL/site/site.tar.gz"
+}
+
 if ls "$WWW/x86_64/tlrouter-$VERSION-r"*.apk >/dev/null 2>&1 && [ -f "$WWW/iso/$ISO" ]; then
+  site
   release
   echo "TL-RouterOS $VERSION deja publie"
   exit 0
@@ -72,4 +97,5 @@ mv "$T/$ISO" "$T/$ISO.sha256" "$WWW/iso/"
 # garder les 3 dernieres ISO Alpine du cache
 ls -t "$CACHE"/alpine-standard-*.iso 2>/dev/null | tail -n +4 | xargs -r rm -f
 echo "==> Publie : $DEPOT_URL/x86_64/ et $DEPOT_URL/iso/$ISO"
+site
 release
