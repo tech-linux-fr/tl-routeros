@@ -25,7 +25,8 @@ import time
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEPENDS = ["python3", "nftables", "dnsmasq", "iproute2", "iproute2-tc", "iproute2-ss", "chrony",
-           "openssh-server", "conntrack-tools", "tcpdump", "ethtool", "openssl", "kmod", "busybox-extras"]
+           "openssh-server", "conntrack-tools", "tcpdump", "ethtool", "openssl", "kmod", "busybox-extras",
+           "ca-certificates-bundle"]
 
 POST_INSTALL = """#!/bin/sh
 # TL-RouterOS : apres installation ou mise a jour du paquet

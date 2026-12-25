@@ -2,6 +2,36 @@
 
 Numérotation **1.V.C** : V change avec les nouvelles fonctions, C avec les correctifs (sécurité et bugs).
 
+## 1.2.0
+
+VPN durcis, nouvelle interface web, LAN d'usine en 10.20.0.1.
+
+- **IPsec** : CA interne (ECDSA P-384) et certificat du routeur avec SAN, nomades EAP et sites par certificat, CRL ; AES-GCM 256 / ECP-384 par défaut ; DES, 3DES, MD5, SHA-1, Blowfish et groupes DH faibles refusés ; PSK de 20 caractères minimum et interdite pour les nomades ; IKEv1 refusé pour les nomades, jamais en mode agressif ; fragmentation IKE, MOBIKE, anti-DoS de charon.
+- **Correctif** : la proposition ESP par défaut contenait une PRF, ce qui faisait échouer la négociation des tunnels (NO_PROPOSAL_CHOSEN).
+- **VPN SSL / OpenVPN** : TLS 1.2 minimum, pas de compression (VORACLE), certificat personnel + mot de passe (`set auth both`, défaut), comptes hachés PBKDF2 lisibles seulement par OpenVPN, blocage après 5 échecs en 15 min, jetons de session, inactivité, nombre maximal de clients, révocation par CRL.
+- **Correctifs** : création de la PKI OpenVPN impossible avec easy-rsa 3.1 ; OpenVPN ne démarrait pas (dossier client-config-dir absent).
+- `execute vpn profile`, `execute vpn certificate`, `execute vpn revoke`, `execute vpn ca`.
+- WireGuard : chevauchement des réseaux autorisés entre pairs refusé.
+- Anti-force brute VPN (`set vpn-rate` dans `firewall dos-policy`).
+- **Config d'usine** : LAN `10.20.0.1/24`, DHCP `.100` à `.200`, WAN en DHCP. Changer le réseau d'une interface déplace la plage DHCP avec elle.
+- **Interface web** façon pare-feu du marché : menu à sections dépliables avec recherche, pages à onglets, tableau de bord en widgets (ressources, sécurité, VPN, façade des ports, débit WAN), surveillance des VPN, journaux, console CLI en bas de page.
+- Nouveau logo.
+- Le site web n'est plus dans le dépôt : srv-depot le génère de son côté.
+- `tests/vpn-lab.sh` : OpenVPN et IPsec testés de bout en bout.
+
+## 1.1.0
+
+Sécurité et multi-WAN, en restant léger.
+
+- **Listes de blocage** (`firewall threat-feed`) : listes de réputation IP (Spamhaus DROP, FireHOL…) et blocage par pays, en entrée, en sortie ou les deux, chargées dans des ensembles nftables et rechargées automatiquement.
+- **Anti-DoS** (`firewall dos-policy`, actif par défaut sur les WAN) : limite de SYN et de pings par IP, connexions simultanées par IP, sources impossibles, force brute SSH et balayage de ports avec bannissement automatique (`execute security unban`).
+- **Filtrage DNS** (`system dns-filter`) : listes au format hosts, domaines ou adblock, liste blanche, DNS forcé vers le routeur, blocage du DNS chiffré DoT.
+- **SD-WAN** (`system sdwan`) : répartition de charge entre plusieurs WAN par route ECMP pondérée, par session ou par couple d'adresses, combinée à la bascule `link-monitor`.
+- **VRRP** (module `vrrp`) : haute disponibilité entre deux routeurs.
+- **IPS** (module `ips`) : Suricata en mode passif ou en ligne, règles ET Open par catégories, mises à jour automatiques ; refuse de s'installer sous 1,5 Go de RAM.
+- **Durcissement** : administration refusée sur un WAN tant que le mot de passe d'usine reste, SSH sans redirections ni tunnels, table de connexions dimensionnée selon la RAM.
+- Interface web : nouvelles sections Sécurité, SD-WAN et VRRP.
+
 ## 1.0.0
 
 Première version de TL-RouterOS, routeur et pare-feu basé sur Alpine Linux (tient sur 1 Go, tourne en RAM).

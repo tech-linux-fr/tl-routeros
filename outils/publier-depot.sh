@@ -11,9 +11,9 @@
 #     WWW/x86_64/tlrouter-<version>-r0.apk + APKINDEX.tar.gz signe   (mises a jour des routeurs)
 #     WWW/iso/TL-RouterOS-<version>-x86_64.iso + .sha256            (installation)
 #     WWW/tlrouter-depot.rsa.pub, WWW/installer.sh
-#     WWW/site/site.tar.gz + .sig, WWW/depot.gpg : site tl-router.tech-linux.fr, signe (GPG),
-#                                                  recupere et verifie par le serveur web
 #     Release GitHub vX.Y.Z : ISO, paquet, cle publique (+ .sha256), notes = CHANGELOG.md
+#  Ensuite, si srv-depot a un crochet /etc/construction/tlrouteros.d/apres-publication,
+#  il est lance (meme environnement + VERSION). Il ne fait pas partie du projet.
 #  L'index est ecrit en dernier : srv-depot publie quand x86_64/APKINDEX.tar.gz existe.
 #
 #  Publier une version : changer VERSION dans tlrouter/cli.py, ajouter "## X.Y.Z"
@@ -43,7 +43,7 @@ release() {
   NOTES="$NOTES
 
 ---
-**Installation** : ISO ci-dessous (Rufus en mode DD, Etcher, Ventoy, ou VM), puis https://192.168.1.99 sur port2.
+**Installation** : ISO ci-dessous (Rufus en mode DD, Etcher, Ventoy, ou VM), puis https://10.20.0.1 sur port2.
 **Mises a jour** : depot apk signe $DEPOT_URL (\`execute update now\` sur le routeur).
 **Alpine existante** : \`wget -qO- $DEPOT_URL/installer.sh | sh\`"
   gh release create "$TAG" "$R"/* --target "$(git -C "$DEPOT" rev-parse HEAD)" \
@@ -52,35 +52,16 @@ release() {
   rm -rf "$R"
 }
 
-# site vitrine : regenere a chaque passage (suit le code), archive reproductible signee GPG.
-# Le serveur web ne republie que si l'archive change.
-site() {
-  local G="$CLES/gnupg" S="$CACHE/site" A="$WWW/site/site.tar.gz"
-  install -d -m 700 "$G"
-  if ! gpg --homedir "$G" --list-secret-keys "TL-RouterOS site" >/dev/null 2>&1; then
-    gpg --homedir "$G" --batch --pinentry-mode loopback --passphrase "" \
-      --quick-generate-key "TL-RouterOS site <noreply@tech-linux.fr>" rsa4096 sign never
-    echo "==> Cle GPG du site creee ($G, A SAUVEGARDER avec construction sauvegarder)"
-  fi
-  gpg --homedir "$G" --export "TL-RouterOS site" > "$WWW/depot.gpg.tmp" && mv "$WWW/depot.gpg.tmp" "$WWW/depot.gpg"
-  rm -rf "$S"
-  python3 "$DEPOT/outils/site/generer-site.py" "$DEPOT" "$S" "$DEPOT_URL" "${GH_REPO:-}" --iso "$WWW/iso"
-  mkdir -p "$WWW/site"
-  # empreinte du contenu (archive a date fixe) : rien a faire si le site n'a pas change
-  local E
-  E=$(tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -cf - -C "$S" . | sha256sum | cut -d' ' -f1)
-  if [ -f "$A" ] && [ -f "$A.sig" ] && [ "$E" = "$(cat "$A.contenu" 2>/dev/null)" ]; then return 0; fi
-  # les fichiers prennent l'heure de cette construction : le serveur web copie avec
-  # rsync -t, qui ignore un fichier de meme taille et meme date (0.1.0 -> 1.0.0 : meme taille !)
-  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(date +%s)" -cf - -C "$S" . | gzip -9n > "$A.tmp"
-  mv "$A.tmp" "$A"; echo "$E" > "$A.contenu"
-  gpg --homedir "$G" --batch --yes --pinentry-mode loopback --passphrase "" \
-    --local-user "TL-RouterOS site" --detach-sign -o "$A.sig" "$A"
-  echo "==> Site signe : $DEPOT_URL/site/site.tar.gz"
+# crochet propre a srv-depot (site web, etc.) : hors du projet, son echec ne bloque rien
+crochet() {
+  local H="${CROCHET:-/etc/construction/tlrouteros.d/apres-publication}"
+  [ -x "$H" ] || return 0
+  VERSION="$VERSION" DEPOT="$DEPOT" CLES="$CLES" CACHE="$CACHE" WWW="$WWW" DEPOT_URL="$DEPOT_URL" \
+    GH_REPO="${GH_REPO:-}" "$H" || echo "!! crochet $H en echec (code $?)"
 }
 
 if ls "$WWW/x86_64/tlrouter-$VERSION-r"*.apk >/dev/null 2>&1 && [ -f "$WWW/iso/$ISO" ]; then
-  site
+  crochet
   release
   echo "TL-RouterOS $VERSION deja publie"
   exit 0
@@ -102,5 +83,5 @@ mv "$T/$ISO" "$T/$ISO.sha256" "$WWW/iso/"
 # garder les 3 dernieres ISO Alpine du cache
 ls -t "$CACHE"/alpine-standard-*.iso 2>/dev/null | tail -n +4 | xargs -r rm -f
 echo "==> Publie : $DEPOT_URL/x86_64/ et $DEPOT_URL/iso/$ISO"
-site
+crochet
 release

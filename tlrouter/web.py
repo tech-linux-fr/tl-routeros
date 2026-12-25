@@ -91,6 +91,76 @@ def iface_stats():
     return out
 
 
+_SLOW = {"t": 0, "data": {}}
+
+
+def _cpu():
+    try:
+        with open("/proc/stat") as f:
+            v = [int(x) for x in f.readline().split()[1:8]]
+        return [sum(v) - v[3] - v[4], sum(v)]
+    except (OSError, ValueError):
+        return None
+
+
+def slow_status(c):
+    """Securite et VPN : plus couteux, recalcule au plus toutes les 15 s."""
+    now = time.time()
+    if now - _SLOW["t"] < 15 and _SLOW.get("cfg") == id(c):
+        return _SLOW["data"]
+    from . import security as S
+    d = {"banned": 0, "feeds": [], "ips": None, "dnsfilter": c.get("system dns-filter")["status"] == "enable",
+         "wg": [], "ipsec": [], "ssl": [], "vrrp": []}
+    ban = status._json(["nft", "-j", "list", "set", "inet", "tlr", "dos_ban"])
+    for item in (ban.get("nftables", []) if isinstance(ban, dict) else []):
+        if item.get("set"):
+            d["banned"] += len(item["set"].get("elem", []))
+    for n, f in c.items("firewall threat-feed"):
+        d["feeds"].append({"name": n, "type": f["type"], "count": len(S.cached_feed(n)), "age": S.feed_age(n),
+                           "status": f["status"]})
+    ips = c.get("ips settings")
+    if ips["status"] == "enable":
+        run = False
+        try:
+            with open(S.IPS_PID) as f:
+                os.kill(int(f.read().strip()), 0)
+            run = True
+        except (OSError, ValueError):
+            pass
+        alerts = 0
+        try:
+            with open(os.path.join(S.IPS_LOG, "eve.json")) as f:
+                alerts = sum(1 for l in f.readlines()[-2000:] if '"alert"' in l)
+        except OSError:
+            pass
+        d["ips"] = {"running": run, "mode": ips["mode"], "alerts": alerts}
+    if c.keys("vpn wireguard"):
+        r = subprocess.run(["wg", "show", "all", "latest-handshakes"], capture_output=True, text=True)
+        for l in r.stdout.splitlines():
+            p = l.split()
+            if len(p) == 3:
+                d["wg"].append({"if": p[0], "peer": p[1][:10], "age": (int(now) - int(p[2])) if p[2] != "0" else None})
+    if c.keys("vpn ipsec phase1-interface"):
+        r = subprocess.run(["swanctl", "--list-sas", "--noblock"], capture_output=True, text=True)
+        for l in r.stdout.splitlines():
+            if not l.startswith(" ") and ":" in l and "#" in l:
+                name, rest = l.split(":", 1)
+                d["ipsec"].append({"name": name.strip(), "state": rest.split(",")[0].strip()})
+    for n in list(c.keys("vpn openvpn server")) + (["ssl"] if c.get("vpn ssl settings")["status"] == "enable" else []):
+        try:
+            with open(os.path.join(RUN, "ovpn-%s.status" % n)) as f:
+                for l in f:
+                    if l.startswith("CLIENT_LIST,"):
+                        p = l.strip().split(",")
+                        d["ssl"].append({"server": n, "user": p[9] if len(p) > 9 and p[9] != "UNDEF" else p[1],
+                                         "from": p[2], "vip": p[3], "since": p[7] if len(p) > 7 else ""})
+        except OSError:
+            pass
+    d["vrrp"] = status.get_vrrp(c) if c.keys("system vrrp") else []
+    _SLOW.update(t=now, data=d, cfg=id(c))
+    return d
+
+
 def status_json(c):
     st = R.runtime_state()
     addrs = {}
@@ -140,10 +210,32 @@ def status_json(c):
         "hostname": c.get("system global")["hostname"], "time": int(time.time()),
         "uptime": up, "load": load, "mem_total": mem.get("MemTotal", 0), "mem_free": mem.get("MemAvailable", 0),
         "interfaces": ifs, "routes": status.get_routes(c)[2:], "leases": leases, "linkmon": st["linkmon"],
-        "sessions": sessions, "ddns": ddns,
+        "sessions": sessions, "ddns": ddns, "cpu": _cpu(), "slow": slow_status(c),
         "pending": max(0, int(p["deadline"] - time.time())) if p else None,
         "wan": {n: st["lease"].get(n) for n, i in c.items("system interface") if i["role"] == "wan"},
     }
+
+
+def read_log(c, kind, n=300):
+    """Journaux pour la page Journal : systeme, pare-feu, VPN, IPS, administration."""
+    lines = []
+    for p in ("/var/log/messages",):
+        try:
+            with open(p, errors="replace") as f:
+                lines = f.readlines()[-5000:]
+        except OSError:
+            pass
+    if not lines:
+        r = subprocess.run(["logread"], capture_output=True, text=True)
+        lines = r.stdout.splitlines(True)[-5000:]
+    keys = {"firewall": (" pol", "kernel: tlr", "dos ", "ban "), "vpn": ("charon", "openvpn", "tlrouter-vpn", "wireguard"),
+            "admin": ("tlrouter-web", "tlrouter-cli", "sshd", "login"), "dhcp": ("dnsmasq-dhcp", "DHCP")}
+    if kind == "ips":
+        from . import security as S
+        return status.get_ips(c)
+    if kind in keys:
+        lines = [l for l in lines if any(k in l for k in keys[kind])]
+    return [l.rstrip("\n") for l in lines[-n:]] or ["(journal vide)"]
 
 
 class Admin(BaseHTTPRequestHandler):
@@ -248,6 +340,9 @@ class Admin(BaseHTTPRequestHandler):
         if path == "/api/show":
             from .cli import show_config
             return self.send(200, "\n".join(show_config(c)) + "\n", "text/plain; charset=utf-8")
+        if path == "/api/log":
+            kind = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k", ["system"])[0]
+            return self.send(200, "\n".join(read_log(c, kind)) + "\n", "text/plain; charset=utf-8")
         if path == "/api/backup":
             name = "%s-%s.json" % (c.get("system global")["hostname"], time.strftime("%Y%m%d-%H%M"))
             return self.send(200, c.to_json(), "application/json",

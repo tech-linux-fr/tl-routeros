@@ -48,6 +48,9 @@ const ICONS = {
   users: "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8",
   sys: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
   console: "M4 5h16v14H4zM7 9l3 3-3 3M12 15h5",
+  shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+  log: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7M9 8h3",
+  chev: "M9 6l6 6-6 6", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3",
   sun: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M1 12h2M21 12h2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
   moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
   menu: "M3 6h18M3 12h18M3 18h18", x: "M6 6l12 12M18 6L6 18", ok: "M20 6L9 17l-5-5",
@@ -101,42 +104,99 @@ async function sendCmds(lines, okMsg) {
   } catch (e) { toast(e.message, true); return false; }
 }
 
-/* ---------- navigation ---------- */
-const NAV = [
-  ["", [["dash", "Tableau de bord", "dash"]]],
-  ["Réseau", [
-    ["system interface", "Interfaces", "net"], ["system zone", "Zones", "net"], ["system dhcp server", "Serveur DHCP", "net"],
-    ["system dns", "DNS", "net"], ["system dns-database", "Noms locaux", "net"], ["system dns-server", "DNS par interface", "net"],
-    ["system ddns", "DNS dynamique", "net"], ["router static", "Routes statiques", "net"], ["router policy", "Routage par politique", "net"],
-    ["system link-monitor", "Surveillance WAN", "net"]]],
-  ["Pare-feu", [
-    ["firewall policy", "Politiques", "fw"], ["firewall address", "Adresses", "fw"], ["firewall addrgrp", "Groupes d'adresses", "fw"],
-    ["firewall service custom", "Services", "fw"], ["firewall service group", "Groupes de services", "fw"],
-    ["firewall vip", "IP virtuelles (NAT)", "fw"], ["firewall ippool", "Pools NAT", "fw"], ["firewall shaper", "Limitation de débit", "fw"]]],
-  ["VPN", [
-    ["vpn wireguard", "WireGuard", "vpn"], ["vpn openvpn server", "OpenVPN", "vpn"], ["vpn ssl settings", "VPN SSL", "vpn"],
-    ["vpn ipsec phase1-interface", "IPsec", "vpn"]]],
-  ["Utilisateurs", [
-    ["user local", "Utilisateurs", "users"], ["user group", "Groupes", "users"], ["user radius", "RADIUS", "users"], ["user ldap", "LDAP", "users"]]],
-  ["Système", [
-    ["system global", "Paramètres", "sys"], ["system admin", "Administrateurs", "sys"], ["system ntp", "NTP", "sys"],
-    ["system snmp", "SNMP", "sys"], ["log syslogd setting", "Syslog", "sys"], ["system auto-backup", "Sauvegarde auto", "sys"],
-    ["system central-management", "TL-Manager", "sys"], ["modules", "Modules", "sys"], ["config", "Configuration", "sys"],
-    ["console", "Console CLI", "console"]]],
+/* ---------- navigation (facon FortiGate : sections depliables, pages a onglets) ---------- */
+/* une page = un ou plusieurs onglets ; un onglet = une table du schema ou une vue speciale */
+const MENU = [
+  ["Tableau de bord", "dash", [
+    ["dash", "Statut", [["dash", "Statut"]]],
+    ["dash-sec", "Sécurité", [["dash-sec", "Sécurité"]]],
+    ["dash-net", "Réseau", [["dash-net", "Interfaces"], ["routes", "Routage"], ["leases", "Baux DHCP"]]]]],
+  ["Réseau", "net", [
+    ["p-if", "Interfaces", [["system interface", "Interfaces"], ["system zone", "Zones"]]],
+    ["p-dhcp", "DHCP", [["system dhcp server", "Serveurs DHCP"], ["leases", "Baux"]]],
+    ["p-dns", "DNS", [["system dns", "Paramètres"], ["system dns-server", "Serveur DNS"], ["system dns-database", "Noms locaux"], ["system ddns", "DNS dynamique"]]],
+    ["p-route", "Routage", [["router static", "Routes statiques"], ["router policy", "Routage par politique"], ["routes", "Table de routage"]]],
+    ["p-sdwan", "SD-WAN", [["system sdwan", "Membres"], ["system link-monitor", "Surveillance des liens"]]],
+    ["p-ha", "Haute disponibilité", [["system vrrp", "VRRP"]]]]],
+  ["Politique & objets", "fw", [
+    ["p-pol", "Politique pare-feu", [["firewall policy", "Politiques"]]],
+    ["p-addr", "Adresses", [["firewall address", "Adresses"], ["firewall addrgrp", "Groupes d'adresses"]]],
+    ["p-svc", "Services", [["firewall service custom", "Services"], ["firewall service group", "Groupes de services"]]],
+    ["p-vip", "IP virtuelles", [["firewall vip", "IP virtuelles"], ["firewall ippool", "Pools d'IP"]]],
+    ["p-shape", "Limitation de débit", [["firewall shaper", "Limiteurs"]]]]],
+  ["Profils de sécurité", "shield", [
+    ["p-ips", "Prévention d'intrusion", [["ips settings", "IPS"], ["log:ips", "Alertes"]]],
+    ["p-dnsf", "Filtrage DNS", [["system dns-filter", "Filtrage DNS"]]],
+    ["p-feed", "Listes de menaces", [["firewall threat-feed", "Listes"]]],
+    ["p-dos", "Anti-DoS / force brute", [["firewall dos-policy", "Protections"]]]]],
+  ["VPN", "vpn", [
+    ["p-vmon", "Surveillance VPN", [["vpnmon", "Tunnels et connectés"]]],
+    ["p-ipsec", "Tunnels IPsec", [["vpn ipsec phase1-interface", "Tunnels"]]],
+    ["p-ssl", "VPN SSL", [["vpn ssl settings", "Paramètres"]]],
+    ["p-ovpn", "OpenVPN", [["vpn openvpn server", "Serveurs"]]],
+    ["p-wg", "WireGuard", [["vpn wireguard", "Interfaces"]]]]],
+  ["Utilisateurs & authentification", "users", [
+    ["p-users", "Utilisateurs et groupes", [["user local", "Utilisateurs"], ["user group", "Groupes"]]],
+    ["p-auth", "Serveurs d'authentification", [["user radius", "RADIUS"], ["user ldap", "LDAP"]]]]],
+  ["Système", "sys", [
+    ["p-set", "Paramètres", [["system global", "Généraux"], ["system ntp", "NTP"]]],
+    ["p-adm", "Administrateurs", [["system admin", "Administrateurs"]]],
+    ["p-cfg", "Configuration", [["config", "Sauvegarde et restauration"], ["system auto-backup", "Sauvegarde automatique"]]],
+    ["p-mod", "Modules", [["modules", "Modules"]]],
+    ["p-sup", "Supervision", [["system snmp", "SNMP"], ["log syslogd setting", "Syslog"], ["system central-management", "TL-Manager"]]]]],
+  ["Journal & rapports", "log", [
+    ["p-log", "Journaux", [["log:system", "Système"], ["log:firewall", "Pare-feu"], ["log:vpn", "VPN"], ["log:admin", "Administration"], ["log:dhcp", "DHCP"]]]]],
 ];
-function title(view) { for (const [, items] of NAV) for (const [k, t] of items) if (k === view) return t; return view; }
+let TAB = 0;
+const OPEN = new Set();
+function pageOf(id) { for (const [g, ic, pages] of MENU) for (const p of pages) if (p[0] === id) return { group: g, icon: ic, id: p[0], title: p[1], tabs: p[2] }; return null; }
+function pageFor(view) {   /* compatibilite : ancien lien vers une table */
+  if (pageOf(view)) return view;
+  for (const [, , pages] of MENU) for (const p of pages) if (p[2].some((t) => t[0] === view)) return p[0];
+  return "dash";
+}
+function title(view) { const p = pageOf(pageFor(view)); if (p && p.tabs.length > 1) for (const t of p.tabs) if (t[0] === view) return t[1]; return p ? p.title : view; }
+function tabKey() { const p = pageOf(VIEW); return p ? p.tabs[Math.min(TAB, p.tabs.length - 1)][0] : "dash"; }
 function buildNav() {
   const nav = $("#nav"); nav.replaceChildren();
-  for (const [g, items] of NAV) {
-    if (g) nav.append(h("div", { class: "nav-g" }, g));
-    for (const [k, t, ic] of items) {
-      const mod = SCH && SCH.schema[k] && SCH.schema[k].module;
-      const off = mod && !SCH.installed.includes(mod);
-      nav.append(h("a", { class: (VIEW === k ? "on" : "") + (off ? " off" : ""), onclick: () => go(k) }, icon(ic), t, off ? h("span", { class: "pill tiny" }, "module") : null));
+  const filt = ($("#navSearch") && $("#navSearch").value || "").toLowerCase();
+  const cur = pageOf(VIEW);
+  if (cur) OPEN.add(cur.group);
+  for (const [g, ic, pages] of MENU) {
+    const items = pages.filter((p) => !filt || (g + " " + p[1] + " " + p[2].map((t) => t[1] + " " + t[0]).join(" ")).toLowerCase().includes(filt));
+    if (!items.length) continue;
+    const open = filt || OPEN.has(g);
+    const head = h("a", { class: "nav-s" + (cur && cur.group === g ? " cur" : "") + (open ? " open" : ""), onclick: () => {
+      if (pages.length === 1 && pages[0][2].length === 1 && pages[0][0] === "dash") return go("dash");
+      if (OPEN.has(g)) OPEN.delete(g); else OPEN.add(g); buildNav();
+    } }, icon(ic), h("span", {}, g), icon("chev"));
+    nav.append(head);
+    if (!open) continue;
+    const box = h("div", { class: "nav-sub" });
+    for (const [k, t, tabs] of items) {
+      const mods = tabs.map((x) => SCH && SCH.schema[x[0]] && SCH.schema[x[0]].module).filter(Boolean);
+      const off = mods.length && mods.every((m) => !SCH.installed.includes(m));
+      box.append(h("a", { class: (VIEW === k ? "on" : "") + (off ? " off" : ""), onclick: () => go(k) }, t, off ? h("span", { class: "pill tiny" }, "module") : null));
     }
+    nav.append(box);
   }
 }
-function go(v) { VIEW = v; location.hash = encodeURIComponent(v); $("#side").classList.remove("open"); closeDrawer(); render(); }
+function go(v, tab) {
+  VIEW = pageFor(v);
+  const p = pageOf(VIEW);
+  TAB = tab !== undefined ? tab : Math.max(0, p ? p.tabs.findIndex((t) => t[0] === v) : 0);
+  location.hash = VIEW + (TAB ? "/" + TAB : "");
+  $("#side").classList.remove("open"); closeDrawer(); render();
+}
+function parseHash() {
+  const raw = decodeURIComponent(location.hash.slice(1));
+  const [v, t] = raw.split("/");
+  const page = pageFor(v || "dash");
+  const p = pageOf(page);
+  let tab = parseInt(t || "0", 10) || 0;
+  if (p && v !== page) tab = Math.max(0, p.tabs.findIndex((x) => x[0] === v));
+  return [page, tab];
+}
 
 /* ---------- colonnes affichees par table ---------- */
 const COLS = {
@@ -153,6 +213,8 @@ const COLS = {
   "firewall service custom": ["protocol", "tcp-portrange", "udp-portrange"], "firewall service group": ["member"],
   "firewall vip": ["extintf", "extip", "mappedip", "extport", "mappedport"], "firewall ippool": ["startip", "endip"],
   "firewall shaper": ["interface", "egress-kbps", "ingress-kbps"],
+  "firewall threat-feed": ["type", "url", "country", "direction", "status"],
+  "system vrrp": ["interface", "vrid", "vrip", "priority", "status"],
   "vpn wireguard": ["ip", "listen-port", "status"], "vpn openvpn server": ["proto", "port", "tunnel-network", "auth"],
   "vpn ipsec phase1-interface": ["type", "interface", "remote-gw", "authmethod"],
   "user local": ["type", "status", "email"], "user group": ["member"], "user radius": ["server"], "user ldap": ["server", "dn"],
@@ -171,6 +233,7 @@ const SHOWIF = {
   },
   "firewall address": { subnet: ["type", ["ipmask"]], "start-ip": ["type", ["iprange"]], "end-ip": ["type", ["iprange"]], fqdn: ["type", ["fqdn"]], macaddr: ["type", ["mac"]] },
   "firewall service custom": { "tcp-portrange": ["protocol", ["TCP/UDP/SCTP"]], "udp-portrange": ["protocol", ["TCP/UDP/SCTP"]], icmptype: ["protocol", ["ICMP"]], "protocol-number": ["protocol", ["IP"]] },
+  "firewall threat-feed": { url: ["type", ["ip-list"]], country: ["type", ["country"]] },
   "firewall vip": { protocol: ["portforward", ["enable"]], extport: ["portforward", ["enable"]], mappedport: ["portforward", ["enable"]] },
   "firewall policy": { nat: ["action", ["accept"]], ippool: ["nat", ["enable"]], poolname: ["ippool", ["enable"]] },
   "system dhcp server": { "dns-server1": ["dns-service", ["specify"]], "dns-server2": ["dns-service", ["specify"]], "ntp-server1": ["ntp-service", ["specify"]] },
@@ -439,45 +502,138 @@ function cellFor(path, c, f, v) {
   return shown(f, v);
 }
 
-/* ---------- tableau de bord ---------- */
+/* ---------- tableau de bord : widgets ---------- */
+const HIST = [];          /* debit total des WAN : [{rx, tx}] sur 3 min */
+let CPU = null, CPUPCT = null;
+function widget(titleTxt, body, opts) {
+  opts = opts || {};
+  return h("section", { class: "wg" + (opts.wide ? " wide" : "") + (opts.full ? " full" : "") },
+    h("div", { class: "wg-h" }, h("h3", {}, titleTxt), opts.link ? h("a", { class: "wg-a", onclick: () => go(opts.link) }, "Ouvrir") : null), body);
+}
+function ring(pct, label, sub, cls) {
+  const r = 34, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct || 0));
+  return h("div", { class: "ring" },
+    s("svg", { viewBox: "0 0 84 84", class: "ring-s" },
+      s("circle", { cx: 42, cy: 42, r, class: "ring-bg" }),
+      s("circle", { cx: 42, cy: 42, r, class: "ring-v " + (cls || (p > 85 ? "bad" : p > 65 ? "warn" : "")), "stroke-dasharray": (c * p / 100).toFixed(1) + " " + c.toFixed(1), transform: "rotate(-90 42 42)" })),
+    h("div", { class: "ring-t" }, h("b", {}, pct === null || pct === undefined ? "-" : Math.round(p) + " %"), h("span", {}, label)), sub ? h("div", { class: "ring-sub" }, sub) : null);
+}
+function lineChart(series, colors) {
+  const W = 600, H = 170, max = Math.max(1, ...series.flat());
+  const pts = (arr) => arr.map((v, i) => ((i / Math.max(1, arr.length - 1)) * W).toFixed(1) + "," + (H - 8 - (v / max) * (H - 24)).toFixed(1)).join(" ");
+  const svg = s("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", preserveAspectRatio: "none" },
+    [0.25, 0.5, 0.75].map((y) => s("line", { x1: 0, x2: W, y1: H * y, y2: H * y, class: "g" })),
+    series.map((arr, i) => arr.length > 1 ? [
+      s("polygon", { points: "0," + H + " " + pts(arr) + " " + W + "," + H, fill: colors[i], "fill-opacity": ".12" }),
+      s("polyline", { points: pts(arr), fill: "none", stroke: colors[i], "stroke-width": 2, "vector-effect": "non-scaling-stroke" })] : null).flat());
+  return h("div", {}, svg, h("div", { class: "chart-leg" }, h("span", {}, h("i", { class: "c-rx" }), "Reçu ", fmtRate(series[0].at(-1))),
+    h("span", {}, h("i", { class: "c-tx" }), "Envoyé ", fmtRate(series[1].at(-1))), h("span", { class: "muted" }, "échelle " + fmtRate(max))));
+}
+function faceplate() {
+  const phys = ST.interfaces.filter((i) => i.type === "physical");
+  const ports = h("div", { class: "ports" }, phys.map((i) => {
+    const r = RATE[i.dev] || {};
+    const cls = ["pp", i.link ? "up" : "down", i.status === "down" ? "dis" : "", i.link && i.speed > 0 && i.speed < 1000 ? "slow" : "", (r.rx || 0) + (r.tx || 0) > 8000 ? "act" : ""].join(" ");
+    return h("div", { class: cls, title: i.name + (i.alias ? " (" + i.alias + ")" : "") + " : " + (i.link ? (i.speed > 0 ? i.speed + " Mb/s" : "lien") : "pas de lien") + " · " + (i.addr.join(" ") || "sans IP"),
+      onclick: () => { if (CFG["system interface"][i.name]) editEntry("system interface", i.name); } },
+      h("div", { class: "lagl" }, i.role === "wan" ? "WAN" : i.role === "lan" ? "LAN" : ""), h("div", { class: "rj" }, h("i", { class: "led l" }), h("i", { class: "led r" })),
+      h("div", { class: "num" }, i.name));
+  }));
+  return h("div", {}, h("div", { class: "chassis" }, h("div", { class: "badge-c" }, h("img", { src: "/logo.svg", alt: "", class: "fp-logo" }), h("b", {}, ST.hostname), h("span", {}, "TL-RouterOS")), ports),
+    h("div", { class: "legend" }, h("span", {}, h("i", { class: "c-ok" }), "lien 1 Gb/s et plus"), h("span", {}, h("i", { class: "c-warn" }), "lien lent"),
+      h("span", {}, h("i", { class: "c-off" }), "pas de lien"), h("span", {}, h("i", { class: "c-bad" }), "désactivé")));
+}
+function statRow(pairs) { return h("dl", { class: "kv" }, pairs.filter(Boolean).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])); }
 function dashView() {
   const main = $("#main");
   if (!ST) { main.append(h("p", { class: "muted" }, "Chargement…")); return; }
-  const memPct = ST.mem_total ? Math.round(100 - 100 * ST.mem_free / ST.mem_total) : 0;
-  main.append(h("div", { class: "grid" },
-    kpi("Disponibilité", fmtUp(ST.uptime), "charge " + ST.load),
-    kpi("Mémoire", memPct + " %", Math.round(ST.mem_free / 1024) + " Mo libres"),
-    kpi("Sessions", ST.sessions === null ? "-" : ST.sessions, "connexions suivies"),
-    kpi("Baux DHCP", ST.leases.length, "appareils")));
-  // WAN
+  const memPct = ST.mem_total ? 100 - 100 * ST.mem_free / ST.mem_total : null;
+  const sl = ST.slow || {};
+  const g = full(SCH.schema["system global"], CFG["system global"]);
   const wans = ST.interfaces.filter((i) => i.role === "wan");
-  main.append(h("div", { class: "card" }, h("div", { class: "card-h" }, h("h3", {}, "Accès Internet")),
-    wans.length ? h("div", { class: "grid2" }, wans.map((w) => {
-      const lm = Object.values(ST.linkmon || {})[0];
+  const grid = h("div", { class: "wgrid" });
+  grid.append(
+    widget("Système", statRow([["Nom", h("b", {}, ST.hostname)], ["Version", "TL-RouterOS " + (ME && ME.version || "")],
+      ["Disponibilité", fmtUp(ST.uptime)], ["Heure", new Date(ST.time * 1000).toLocaleString("fr-FR")],
+      ["Fuseau", g.timezone || "-"], ["Retour arrière", g["rollback-timeout"] ? g["rollback-timeout"] + " s" : "-"]]), { link: "p-set" }),
+    widget("Ressources", h("div", { class: "rings" }, ring(CPUPCT, "CPU", "charge " + ST.load), ring(memPct, "Mémoire", Math.round(ST.mem_free / 1024) + " Mo libres"),
+      ring(ST.sessions === null ? null : Math.min(100, ST.sessions / 1000), "Sessions", (ST.sessions === null ? "-" : ST.sessions) + " suivies", "info"))),
+    widget("Sécurité", h("div", { class: "tiles" },
+      tile(sl.banned || 0, "IP bannies", sl.banned ? "warn" : "ok", "dash-sec"),
+      tile(sl.ips ? (sl.ips.running ? sl.ips.alerts : "arrêté") : "off", "IPS" + (sl.ips ? " (" + (sl.ips.mode === "block" ? "blocage" : "détection") + ")" : ""), sl.ips ? (sl.ips.running ? (sl.ips.alerts ? "warn" : "ok") : "bad") : "", "p-ips"),
+      tile((sl.feeds || []).filter((f) => f.status === "enable").length, "listes de menaces", "", "p-feed"),
+      tile(sl.dnsfilter ? "actif" : "off", "filtrage DNS", sl.dnsfilter ? "ok" : "", "p-dnsf")), { link: "dash-sec" }),
+    widget("VPN", h("div", { class: "tiles" },
+      tile((sl.ipsec || []).filter((x) => /ESTABLISHED/.test(x.state)).length + " / " + Object.keys(CFG["vpn ipsec phase1-interface"] || {}).length, "IPsec établis", "", "p-vmon"),
+      tile((sl.ssl || []).length, "connectés VPN SSL / OpenVPN", "", "p-vmon"),
+      tile((sl.wg || []).filter((x) => x.age !== null && x.age < 180).length + " / " + (sl.wg || []).length, "pairs WireGuard actifs", "", "p-vmon")), { link: "p-vmon" }),
+    widget("Interfaces", faceplate(), { wide: true, link: "p-if" }),
+    widget("Débit Internet (WAN)", HIST.length > 1 ? lineChart([HIST.map((x) => x.rx), HIST.map((x) => x.tx)], ["#22d3ee", "#a78bfa"]) : h("p", { class: "muted" }, "Mesure en cours…"), { wide: true }),
+    widget("Accès Internet", wans.length ? h("div", { class: "wan-list" }, wans.map((w) => {
       const lease = (ST.wan || {})[w.name] || {};
       const up = w.link && w.addr.length;
       return h("div", { class: "health " + (up ? "ok" : "warn") }, h("div", { class: "big" }, icon(up ? "ok" : "warn")),
         h("div", {}, h("b", {}, w.name + (w.alias ? " (" + w.alias + ")" : "")),
           h("div", { class: "muted" }, (w.addr.join(" ") || "pas d'adresse") + (lease.router ? " · passerelle " + lease.router : "")),
           h("div", { class: "muted" }, fmtRate(RATE[w.dev] && RATE[w.dev].rx) + " ↓  " + fmtRate(RATE[w.dev] && RATE[w.dev].tx) + " ↑")));
-    })) : h("p", { class: "muted" }, "Aucune interface avec le rôle WAN.")));
-  // interfaces
-  main.append(h("div", { class: "card" }, h("div", { class: "card-h" }, h("h3", {}, "Interfaces")),
-    h("div", { class: "tablewrap" }, h("table", {},
-      h("thead", {}, h("tr", {}, ["Nom", "Rôle", "Adresse", "Lien", "Reçu", "Envoyé", "Débit ↓", "Débit ↑"].map((x) => h("th", {}, x)))),
-      h("tbody", {}, ST.interfaces.map((i) => h("tr", { class: "click", onclick: () => { if (CFG["system interface"][i.name]) editEntry("system interface", i.name); } },
-        h("td", {}, h("span", { class: "dot " + (i.link ? "ok" : i.status === "down" ? "" : "off") }), " ", h("b", {}, i.name), i.alias ? " " + i.alias : ""),
-        h("td", {}, i.role), h("td", { class: "mono" }, i.addr.join(" ")), h("td", {}, i.link ? (i.speed > 0 ? i.speed + " Mb/s" : "oui") : "non"),
-        h("td", { class: "num" }, fmtBytes(i.rx)), h("td", { class: "num" }, fmtBytes(i.tx)),
-        h("td", { class: "num" }, fmtRate(RATE[i.dev] && RATE[i.dev].rx)), h("td", { class: "num" }, fmtRate(RATE[i.dev] && RATE[i.dev].tx)))))))));
-  main.append(h("div", { class: "grid2" },
-    h("div", { class: "card" }, h("div", { class: "card-h" }, h("h3", {}, "Baux DHCP")),
-      ST.leases.length ? h("pre", { class: "cfg" }, ST.leases.join("\n")) : h("p", { class: "muted" }, "Aucun bail.")),
-    h("div", { class: "card" }, h("div", { class: "card-h" }, h("h3", {}, "Routes")), h("pre", { class: "cfg" }, ST.routes.join("\n")))));
-  if (ST.ddns && ST.ddns.length) main.append(h("div", { class: "card" }, h("h3", {}, "DNS dynamique"),
-    ST.ddns.map((d) => h("p", {}, h("span", { class: "dot " + (d.ok ? "ok" : d.ok === false ? "off" : "") }), " ", d.domain, " → ", d.ip || "-", d.msg ? " (" + d.msg + ")" : ""))));
+    })) : h("p", { class: "muted" }, "Aucune interface avec le rôle WAN."), { link: "p-sdwan" }),
+    widget("Appareils (DHCP)", h("div", {}, h("div", { class: "big-n" }, String(ST.leases.filter((l) => l.trim()).length)), h("div", { class: "muted" }, "baux actifs")), { link: "p-dhcp" }));
+  main.append(grid);
+  if (ST.ddns && ST.ddns.length) main.append(widget("DNS dynamique",
+    h("div", {}, ST.ddns.map((d) => h("p", {}, h("span", { class: "dot " + (d.ok ? "ok" : d.ok === false ? "off" : "") }), " ", d.domain, " → ", d.ip || "-", d.msg ? " (" + d.msg + ")" : "")))));
 }
-function kpi(k, v, sub) { return h("div", { class: "kpi" }, h("div", { class: "k" }, k), h("div", { class: "v" }, String(v)), h("div", { class: "s" }, sub)); }
+function tile(v, label, cls, link) { return h("div", { class: "tile " + (cls || ""), onclick: link ? () => go(link) : null }, h("b", {}, String(v)), h("span", {}, label)); }
+function dashSecView() {
+  const main = $("#main"); const sl = (ST && ST.slow) || {};
+  main.append(h("div", { class: "wgrid" },
+    widget("Bannissements automatiques", h("div", {}, h("div", { class: "big-n" }, String(sl.banned || 0)), h("p", { class: "muted" }, "IP bannies (balayage de ports, force brute SSH/VPN, inondation SYN). ",
+      isAdmin() ? h("button", { class: "btn small", type: "button", onclick: () => sendCmds(["execute security unban all"], "Bannissements levés") }, "Tout débannir") : null)), { link: "p-dos" }),
+    widget("IPS", sl.ips ? statRow([["État", h("span", { class: "pill " + (sl.ips.running ? "ok" : "off") }, sl.ips.running ? "actif" : "arrêté")],
+      ["Mode", sl.ips.mode === "block" ? "blocage (en coupure)" : "détection"], ["Alertes récentes", String(sl.ips.alerts)]]) : h("p", { class: "muted" }, "IPS désactivé."), { link: "p-ips" }),
+    widget("Listes de menaces", (sl.feeds || []).length ? h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Liste", "Type", "Réseaux", "Mise à jour", "État"].map((x) => h("th", {}, x)))),
+      h("tbody", {}, sl.feeds.map((f) => h("tr", {}, h("td", {}, h("b", {}, f.name)), h("td", {}, f.type), h("td", { class: "num" }, String(f.count)),
+        h("td", {}, f.age === null ? "jamais" : "il y a " + Math.round(f.age / 60) + " min"), h("td", {}, cellFor("", "status", null, f.status))))))) : h("p", { class: "muted" }, "Aucune liste configurée."), { wide: true, link: "p-feed" }),
+    widget("Mises à jour de sécurité", h("div", {}, h("p", { class: "muted" }, "Listes de menaces, filtrage DNS et règles IPS sont rafraîchis automatiquement."),
+      isAdmin() ? h("button", { class: "btn small primary", type: "button", onclick: () => sendCmds(["execute security update"], "Mise à jour lancée") }, "Mettre à jour maintenant") : null))));
+}
+function dashNetView() {
+  const main = $("#main");
+  if (!ST) return;
+  main.append(widget("Interfaces", h("div", { class: "tablewrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, ["Nom", "Rôle", "Adresse", "Lien", "Reçu", "Envoyé", "Débit ↓", "Débit ↑"].map((x) => h("th", {}, x)))),
+    h("tbody", {}, ST.interfaces.map((i) => h("tr", { class: "click", onclick: () => { if (CFG["system interface"][i.name]) editEntry("system interface", i.name); } },
+      h("td", {}, h("span", { class: "dot " + (i.link ? "ok" : i.status === "down" ? "" : "off") }), " ", h("b", {}, i.name), i.alias ? " " + i.alias : ""),
+      h("td", {}, i.role), h("td", { class: "mono" }, i.addr.join(" ")), h("td", {}, i.link ? (i.speed > 0 ? i.speed + " Mb/s" : "oui") : "non"),
+      h("td", { class: "num" }, fmtBytes(i.rx)), h("td", { class: "num" }, fmtBytes(i.tx)),
+      h("td", { class: "num" }, fmtRate(RATE[i.dev] && RATE[i.dev].rx)), h("td", { class: "num" }, fmtRate(RATE[i.dev] && RATE[i.dev].tx))))))), { full: true }));
+}
+function routesView() { $("#main").append(widget("Table de routage", h("pre", { class: "cfg" }, (ST && ST.routes || []).join("\n") || "-"), { full: true })); }
+function leasesView() { $("#main").append(widget("Baux DHCP", ST && ST.leases.length ? h("pre", { class: "cfg" }, ST.leases.join("\n")) : h("p", { class: "muted" }, "Aucun bail."), { full: true })); }
+function vpnMonView() {
+  const main = $("#main"); const sl = (ST && ST.slow) || {};
+  const tbl = (cols, rows) => rows.length ? h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, cols.map((c) => h("th", {}, c)))), h("tbody", {}, rows.map((r) => h("tr", {}, r.map((x) => h("td", {}, x))))))) : h("p", { class: "muted" }, "Rien pour l'instant.");
+  const p1 = CFG["vpn ipsec phase1-interface"] || {};
+  main.append(h("div", { class: "wgrid" },
+    widget("Tunnels IPsec", tbl(["Tunnel", "Type", "Passerelle", "État"], Object.entries(p1).map(([n, e]) => {
+      const sa = (sl.ipsec || []).find((x) => x.name === n);
+      return [h("b", {}, n), e.type || "static", e["remote-gw"] || "(nomades)", h("span", { class: "pill " + (sa && /ESTABLISHED/.test(sa.state) ? "ok" : "off") }, sa ? sa.state.toLowerCase() : "fermé")];
+    })), { wide: true, link: "p-ipsec" }),
+    widget("Utilisateurs VPN SSL / OpenVPN", tbl(["Serveur", "Utilisateur", "Depuis", "Adresse VPN", "Connecté"], (sl.ssl || []).map((u) => [u.server, h("b", {}, u.user), u.from, u.vip, u.since])), { wide: true, link: "p-ssl" }),
+    widget("WireGuard", tbl(["Interface", "Pair", "Dernier échange"], (sl.wg || []).map((p) => [p.if, h("span", { class: "mono" }, p.peer + "…"), p.age === null ? "jamais" : "il y a " + p.age + " s"])), { wide: true, link: "p-wg" }),
+    isAdmin() ? widget("Profils clients", h("div", {}, h("p", { class: "muted" }, "Profil OpenVPN / VPN SSL d'un utilisateur (certificat personnel inclus), à donner par un canal sûr :"),
+      h("pre", { class: "cfg" }, "execute vpn profile ssl <utilisateur>\nexecute vpn certificate <utilisateur>\nexecute vpn revoke openvpn <utilisateur>\nexecute vpn ca"),
+      h("button", { class: "btn small", type: "button", onclick: () => openConsole("execute vpn profile ssl ") }, "Ouvrir la console")), { wide: true }) : null));
+}
+async function logView(kind) {
+  const main = $("#main");
+  const pre = h("pre", { class: "log" }, "Chargement…");
+  const filt = h("input", { placeholder: "Filtrer…", oninput: () => show() });
+  let lines = [];
+  const show = () => { const f = filt.value.toLowerCase(); pre.textContent = lines.filter((l) => !f || l.toLowerCase().includes(f)).join("\n") || "(rien)"; pre.scrollTop = pre.scrollHeight; };
+  const load = async () => { try { lines = (await api("/api/log?k=" + encodeURIComponent(kind))).split("\n"); } catch (e) { lines = [e.message]; } show(); };
+  main.append(h("div", { class: "card" }, h("div", { class: "toolbar" }, filt, h("button", { class: "btn small", type: "button", onclick: load }, "Actualiser")), pre));
+  load();
+}
 
 /* ---------- modules, configuration, console ---------- */
 function modulesView() {
@@ -511,43 +667,69 @@ async function configView() {
     isAdmin() ? h("div", { class: "card" }, h("h3", {}, "Actions"),
       h("div", { class: "toolbar" },
         h("button", { class: "btn", type: "button", onclick: () => { if (confirm("Redémarrer le routeur ?")) sendCmds(["execute reboot"], "Redémarrage…"); } }, "Redémarrer"),
-        h("button", { class: "btn danger", type: "button", onclick: () => { if (confirm("Revenir à la configuration d'usine ? (admin / admin, LAN 192.168.1.99)")) sendCmds(["execute factoryreset"]); } }, "Config d'usine"))) : null,
+        h("button", { class: "btn danger", type: "button", onclick: () => { if (confirm("Revenir à la configuration d'usine ? (admin / admin, LAN 10.20.0.1)")) sendCmds(["execute factoryreset"]); } }, "Config d'usine"))) : null,
     h("div", { class: "card" }, h("h3", {}, "Configuration (format CLI)"), pre));
   try { pre.textContent = await api("/api/show"); } catch (e) { pre.textContent = e.message; }
 }
-function consoleView() {
-  const main = $("#main");
-  const term = h("pre", { class: "term" }, "Console TL-RouterOS. Une commande par ligne ; un bloc config … end s'envoie d'un coup.\n");
-  const ta = h("textarea", { rows: 6, class: "mono", spellcheck: "false", placeholder: "get system status\nconfig system dns\n    set primary 1.1.1.1\nend" });
-  const run = async () => {
-    const lines = ta.value.split("\n").filter((l) => l.trim());
-    if (!lines.length) return;
-    term.textContent += "\n" + lines.map((l) => "# " + l).join("\n") + "\n";
-    try {
-      const r = await api("/api/cli", { lines });
-      term.textContent += (r.out || []).join("\n") + (r.errors && r.errors.length ? "\nErreur : " + r.errors.join("\n") : "") + "\n";
-      ta.value = ""; reload(true);
-    } catch (e) { term.textContent += "Erreur : " + e.message + "\n"; }
-    term.scrollTop = term.scrollHeight;
-  };
-  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
-  main.append(h("div", { class: "card" }, term, ta, h("div", { class: "modal-actions" }, h("span", { class: "muted" }, "Ctrl+Entrée"), h("button", { class: "btn primary", type: "button", onclick: run }, "Exécuter"))));
-}
-
 /* ---------- rendu ---------- */
 function render() {
   buildNav();
-  $("#title").textContent = title(VIEW);
+  const p = pageOf(VIEW) || pageOf("dash");
+  const key = tabKey();
+  $("#crumb").replaceChildren(h("span", {}, p.group), icon("chev"), h("b", {}, p.title));
+  document.title = p.title + " · " + (ST ? ST.hostname : "TL-RouterOS");
+  const tabs = $("#tabs");
+  tabs.replaceChildren(...(p.tabs.length > 1 ? p.tabs.map(([k, t], i) => {
+    const n = SCH.schema[k] && SCH.schema[k].kind === "table" ? Object.keys(CFG[k] || {}).length : null;
+    return h("button", { class: "tab" + (i === TAB ? " on" : ""), type: "button", onclick: () => go(VIEW, i) }, t, n !== null ? h("span", { class: "cnt" }, String(n)) : null);
+  }) : []));
+  tabs.classList.toggle("hidden", p.tabs.length < 2);
   const main = $("#main"); main.replaceChildren();
   if (ME && ME.weak) main.append(h("div", { class: "banner" }, "Le compte admin a encore le mot de passe d'usine. ",
     h("button", { class: "btn small", type: "button", onclick: () => editEntry("system admin", ME.user) }, "Le changer")));
-  if (VIEW === "dash") dashView();
-  else if (VIEW === "modules") modulesView();
-  else if (VIEW === "config") configView();
-  else if (VIEW === "console") consoleView();
-  else if (SCH.schema[VIEW]) tableView(VIEW);
-  else { VIEW = "dash"; dashView(); }
+  if (key === "dash") dashView();
+  else if (key === "dash-sec") dashSecView();
+  else if (key === "dash-net") dashNetView();
+  else if (key === "routes") routesView();
+  else if (key === "leases") leasesView();
+  else if (key === "vpnmon") vpnMonView();
+  else if (key.startsWith("log:")) logView(key.slice(4));
+  else if (key === "modules") modulesView();
+  else if (key === "config") configView();
+  else if (SCH.schema[key]) tableView(key);
+  else { VIEW = "dash"; TAB = 0; dashView(); }
 }
+const LIVE = new Set(["dash", "dash-sec", "dash-net", "routes", "leases", "vpnmon"]);
+
+/* ---------- console CLI (panneau du bas, comme le bouton >_ d'un FortiGate) ---------- */
+let CONS = null;
+function openConsole(prefill) {
+  const pane = $("#console");
+  if (!CONS) {
+    const term = h("pre", { class: "term" }, "Console TL-RouterOS. Une commande par ligne ; un bloc config … end s'envoie d'un coup. Ctrl+Entrée pour exécuter.\n");
+    const ta = h("textarea", { rows: 3, class: "mono", spellcheck: "false", placeholder: "get system status" });
+    const run = async () => {
+      const lines = ta.value.split("\n").filter((l) => l.trim());
+      if (!lines.length) return;
+      term.textContent += "\n" + lines.map((l) => (ST ? ST.hostname : "") + " # " + l).join("\n") + "\n";
+      try {
+        const r = await api("/api/cli", { lines });
+        term.textContent += (r.out || []).join("\n") + (r.errors && r.errors.length ? "\nErreur : " + r.errors.join("\n") : "") + "\n";
+        ta.value = ""; reload(true).then(() => { if (!LIVE.has(tabKey())) render(); });
+      } catch (e) { term.textContent += "Erreur : " + e.message + "\n"; }
+      term.scrollTop = term.scrollHeight;
+    };
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
+    CONS = { term, ta };
+    pane.append(h("div", { class: "cons-h" }, h("b", {}, "Console CLI"), h("span", { class: "muted" }, "les commandes passent par le même retour arrière qu'en SSH"),
+      h("div", { class: "r" }, h("button", { class: "btn small primary", type: "button", onclick: run }, "Exécuter"),
+        h("button", { class: "icon-btn", type: "button", "aria-label": "Fermer", onclick: () => pane.classList.add("hidden") }, icon("x")))), term, ta);
+  }
+  pane.classList.remove("hidden");
+  if (prefill) CONS.ta.value = prefill;
+  CONS.ta.focus();
+}
+
 function pendingBar() {
   const p = ST && ST.pending;
   for (const id of ["#rb", "#rbOk", "#rbNo"]) $(id).classList.toggle("hidden", !p);
@@ -566,7 +748,11 @@ async function poll() {
     PREV = st; ST = st;
     $("#hn").textContent = st.hostname;
     pendingBar();
-    if (VIEW === "dash" && !document.querySelector("#modal:not(.hidden)")) render();
+    const wan = st.interfaces.filter((i) => i.role === "wan");
+    HIST.push({ rx: wan.reduce((a, i) => a + ((RATE[i.dev] || {}).rx || 0), 0), tx: wan.reduce((a, i) => a + ((RATE[i.dev] || {}).tx || 0), 0) });
+    while (HIST.length > 60) HIST.shift();
+    if (st.cpu) { if (CPU) { const db = st.cpu[0] - CPU[0], dt = st.cpu[1] - CPU[1]; CPUPCT = dt > 0 ? 100 * db / dt : CPUPCT; } CPU = st.cpu; }
+    if (LIVE.has(tabKey()) && !document.querySelector("#modal:not(.hidden)") && SCH) render();
   } catch (e) { /* hors ligne */ }
 }
 async function reload(quiet) {
@@ -588,7 +774,7 @@ async function start() {
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
   $("#who").textContent = me.user + (me.profile === "super_admin" ? "" : " (lecture)");
   $("#ver").textContent = "TL-RouterOS " + me.version;
-  VIEW = decodeURIComponent(location.hash.slice(1)) || "dash";
+  [VIEW, TAB] = parseHash();
   await reload();
   clearInterval(TIMER); TIMER = setInterval(poll, 3000);
 }
@@ -611,6 +797,9 @@ document.addEventListener("DOMContentLoaded", () => {
       $("#lp").value = ""; await start(); ME.weak = d.weak; render();
     } catch (err) { $("#loginErr").textContent = err.message; }
   };
-  window.addEventListener("hashchange", () => { const v = decodeURIComponent(location.hash.slice(1)); if (v && v !== VIEW) { VIEW = v; closeDrawer(); render(); } });
+  window.addEventListener("hashchange", () => { const [v, t] = parseHash(); if (v !== VIEW || t !== TAB) { VIEW = v; TAB = t; closeDrawer(); render(); } });
+  $("#consBtn").onclick = () => { const c = $("#console"); if (c.classList.contains("hidden")) openConsole(); else c.classList.add("hidden"); };
+  $("#navSearch").addEventListener("input", () => buildNav());
+  document.addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("#navSearch").focus(); } });
   start().catch(() => showLogin());
 });

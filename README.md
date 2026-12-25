@@ -13,12 +13,20 @@ TL-RouterOS repose sur Alpine Linux. Le routage, le filtrage et le NAT se font d
 | Pare-feu | zones, objets adresses (réseau, plage, FQDN, MAC) et groupes, services et groupes de services, politiques ordonnées (`move`), horaires, journalisation, refus implicite |
 | NAT | NAT source (masquerade ou pool d'IP publiques) par politique, VIP et redirection de ports |
 | Routage | routes statiques (distance, priorité, trou noir), routage par politique (PBR), double WAN avec bascule (`system link-monitor`), retour par le WAN d'arrivée |
+| SD-WAN | répartition de charge entre plusieurs WAN (`system sdwan`) : route ECMP pondérée, par session ou par couple d'adresses, combinée à la bascule |
+| Haute dispo (module) | VRRP (`system vrrp`, keepalived) : adresse passerelle partagée entre deux routeurs |
+| Protections intégrées | listes de réputation IP et blocage par pays (`firewall threat-feed`), anti-DoS (SYN/ICMP flood, connexions par IP), force brute SSH et balayage de ports avec bannissement automatique (`firewall dos-policy`), filtrage DNS par listes, DNS forcé et blocage DoT (`system dns-filter`) |
+| IPS (module) | Suricata (`ips settings`) : mode `monitor` passif ou `block` en ligne (nfqueue, passe-droit si Suricata tombe), règles ET Open par catégories, 1,5 Go de RAM minimum |
 | Services | serveur DHCP (réservations, options), relais DHCP, DNS cache et local, DDNS (Cloudflare, OVH, DuckDNS, No-IP, DynDNS, URL perso), NTP client et serveur, SNMP, syslog distant, limitation de débit |
-| VPN (modules) | WireGuard, OpenVPN, VPN SSL (OpenVPN en TCP, utilisateurs locaux), IPsec IKEv1/IKEv2 site à site et nomades EAP (strongSwan) |
+| VPN (modules) | IPsec IKEv2 (strongSwan) site à site et nomades EAP, routeur authentifié par certificat de sa CA interne P-384 ; VPN SSL et OpenVPN (TLS 1.2 minimum, certificat + mot de passe, blocage après 5 échecs, révocation) ; WireGuard. Profils clients : `execute vpn profile` |
 | Portail captif (module) | par interface, exemptions MAC/IP |
 | Fiabilité | retour arrière automatique d'une modif non confirmée, gardien supervisé, système en RAM (mode diskless Alpine) |
 
 Les modules s'installent depuis la CLI : `execute module install wireguard`.
+
+### Petites machines
+
+Les protections intégrées restent dans le noyau : une liste de 10 000 réseaux occupe moins de 1 Mo dans nftables, le filtrage DNS environ 100 octets par domaine dans dnsmasq. Elles visent donc les petites machines (objectif : 512 Mo de RAM, à mesurer sur le matériel). La table de suivi des connexions est dimensionnée selon la RAM. Seul l'IPS Suricata demande une vraie machine : le module refuse de s'installer sous 1,5 Go.
 
 ## La CLI
 
@@ -51,6 +59,8 @@ Les mots-clés s'abrègent (`conf sys int`), `?` liste les choix et Tab complèt
 | `show [chemin] [full-configuration]` | configuration au format CLI |
 | `get system status`, `get system interface physical`, `get router info routing-table all` | état |
 | `get system dhcp lease-list`, `get system arp`, `get system link-monitor status` | état |
+| `get firewall threat status`, `get ips status`, `get system vrrp status` | protections, IPS (dernières alertes), VRRP |
+| `execute security update`, `execute security unban <ip\|all>` | télécharger listes et règles maintenant, débannir |
 | `execute ping`, `traceroute`, `confirm`, `rollback`, `backup config`, `restore config`, `factoryreset`, `reboot` | actions |
 | `execute module list / install / remove` | modules |
 | `execute wireguard genkey`, `execute wireguard client-config <tunnel> <pair>` | WireGuard |
@@ -62,11 +72,13 @@ Une modification faite à distance (SSH ou web) est appliquée tout de suite, pu
 
 ## Interface web
 
-HTTPS sur le port d'administration (443 par défaut), certificat auto-signé créé au premier démarrage. Tous les menus sont générés à partir du schéma de la config : interfaces, zones, DHCP, DNS, DDNS, routes, politiques, adresses, services, VIP, pools NAT, VPN, utilisateurs, système, modules, sauvegarde et console CLI. Chaque formulaire affiche les commandes CLI qu'il va envoyer, et le retour arrière automatique s'applique comme en SSH.
+HTTPS sur le port d'administration (443 par défaut), certificat auto-signé créé au premier démarrage. L'organisation suit celle des pare-feu du marché : un menu à sections dépliables (Tableau de bord, Réseau, Politique & objets, Profils de sécurité, VPN, Utilisateurs & authentification, Système, Journal & rapports) avec recherche (`/`), des pages à onglets, un tableau de bord en widgets (système, ressources, sécurité, VPN, façade des ports, débit WAN), la surveillance des VPN, les journaux et une console CLI (`>_`) en bas de page. Les formulaires sont générés à partir du schéma de la config, chacun affiche les commandes CLI qu'il va envoyer, et le retour arrière automatique s'applique comme en SSH.
 
-| Tableau de bord | Politique |
+![Tableau de bord](docs/captures/web-tableau-de-bord.png)
+
+| Pages à onglets | Surveillance VPN |
 |---|---|
-| ![Tableau de bord](docs/captures/web-tableau-de-bord.png) | ![Politique](docs/captures/web-politique.png) |
+| ![Interfaces](docs/captures/web-interfaces.png) | ![VPN](docs/captures/web-vpn.png) |
 
 Le même service sert la page du portail captif (HTTP, port 8008) sur les interfaces en `set security-mode captive-portal`.
 
@@ -103,7 +115,7 @@ Le routeur est un vrai paquet Alpine `tlrouter`, signé, servi sur **https://deb
 | `/tlrouteros/tlrouter-depot.rsa.pub` | clé publique du dépôt |
 | `/tlrouteros/installer.sh` | installation sur une Alpine existante |
 
-**Sur srv-depot** (le serveur de construction de TL-SwitchOS), la recette `outils/publier-depot.sh` construit tout dès que `VERSION` change dans `tlrouter/cli.py` :
+**Tout est publié par srv-depot**, le serveur de construction TECH-LINUX : personne ne construit ni ne publie à la main. Il suit la branche `main` de ce dépôt et, dès que `VERSION` change dans `tlrouter/cli.py`, sa recette `outils/publier-depot.sh` construit le paquet et l'ISO, les signe, met à jour le dépôt apk, puis publie la **Release GitHub** (ISO, paquet, clé publique, empreintes SHA-256). Les clés de signature restent sur srv-depot, elles ne sont jamais dans ce dépôt.
 
 ```bash
 construction ajouter tlrouteros    # tech-linux-fr/tl-routeros, branche main,
@@ -112,9 +124,9 @@ construction lancer tlrouteros
 construction sauvegarder tlrouteros
 ```
 
-Chaque nouvelle `VERSION` (avec sa section `## X.Y.Z` dans `CHANGELOG.md`) publie aussi une **Release GitHub** avec l'ISO, le paquet et la clé publique.
+Chaque nouvelle `VERSION` doit avoir sa section `## X.Y.Z` dans `CHANGELOG.md` : elle sert de notes de la Release GitHub.
 
-Le **site** https://tl-router.tech-linux.fr est généré à chaque passage (`outils/site/generer-site.py`), signé GPG et récupéré par le serveur web, comme celui de TL-SwitchOS.
+Ce que srv-depot fait en plus après une publication (site web, notifications...) ne fait pas partie du projet : la recette appelle simplement `/etc/construction/tlrouteros.d/apres-publication` s'il existe.
 
 **À la main**, ailleurs : `bash outils/depot-apk.sh publier cles depot 0`, puis servir `depot/` en HTTPS.
 
@@ -123,9 +135,10 @@ L'ISO contient le même paquet et la même clé : un routeur installé se met à
 ## Config d'usine
 
 - `port1` : WAN en DHCP, ping seulement.
-- `port2` : LAN `192.168.1.99/24`, serveur DHCP `.110` à `.210`, DNS, administration HTTPS et SSH.
+- `port2` : LAN `10.20.0.1/24`, serveur DHCP `.100` à `.200`, DNS, administration HTTPS et SSH.
 - Politique 1 : LAN vers WAN avec NAT.
-- Compte `admin` / `admin`, à changer : `config system admin`, `edit admin`, `set password ...`.
+- Protections anti-DoS actives sur les WAN (`firewall dos-policy`).
+- Compte `admin` / `admin`, à changer : `config system admin`, `edit admin`, `set password ...`. Le routeur refuse d'ouvrir l'administration (HTTP, HTTPS, SSH) sur un WAN tant que ce mot de passe d'usine reste.
 
 ## Organisation du code
 
@@ -138,21 +151,25 @@ tlrouter/          moteur (Python 3, bibliotheque standard uniquement)
   apply.py         application differentielle sur le systeme
   txn.py           confirmation et retour arriere
   cli.py           CLI facon FortiOS        status.py / execute.py : get, diagnose, execute
-  guard.py         gardien : bascule WAN, DDNS, FQDN, clients DHCP/PPPoE, sauvegarde auto
+  guard.py         gardien : bascule WAN, DDNS, FQDN, clients DHCP/PPPoE, sauvegarde auto,
+                   telechargement des listes, du filtrage DNS et des regles IPS
+  security.py      listes de blocage, filtrage DNS, regles et config Suricata
   web.py, web/     interface web HTTPS et portail captif
 files/             scripts OpenRC, udhcpc, pppd, shell des admins
 iso/               installateur de l'ISO
 construire-iso.sh  fabrique l'ISO (a lancer sur une machine reliee a Internet)
 outils/            installation sur une Alpine existante
-tests/lab.sh       banc d'essai en espaces de noms reseau (WAN DHCP, LAN, NAT, VIP, retour arriere)
+tests/lab.sh       banc d'essai en espaces de noms reseau (WAN DHCP, LAN, NAT, VIP, retour arriere, protections, SD-WAN)
 tests/test_render.py  config complete validee, regles nftables verifiees par "nft -c"
+tests/vpn-lab.sh   VPN de bout en bout : OpenVPN/VPN SSL reels, IPsec contre un second strongSwan
 ```
 
 ## Tests
 
 ```bash
-sudo python3 tests/test_render.py   # 25 controles, sans reseau
-sudo bash tests/lab.sh              # 24 controles en reseau virtuel
+sudo python3 tests/test_render.py   # 67 controles, sans reseau
+sudo bash tests/lab.sh              # 42 controles en reseau virtuel (dont listes, bannissement, filtrage DNS, SD-WAN)
+sudo bash tests/vpn-lab.sh          # 25 controles VPN (openvpn, easy-rsa, strongswan installes)
 ```
 
 Il faut iproute2, nftables, dnsmasq, busybox (udhcpc, httpd) et conntrack.

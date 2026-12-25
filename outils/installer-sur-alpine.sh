@@ -78,4 +78,4 @@ fi
 # mode diskless : enregistrer l'etat
 command -v lbu >/dev/null && lbu commit -d 2>/dev/null || true
 echo "==> TL-RouterOS installe. Redemarrer : reboot"
-echo "    Ensuite : https://192.168.1.99 (port2, admin / admin)"
+echo "    Ensuite : https://10.20.0.1 (port2, admin / admin)"

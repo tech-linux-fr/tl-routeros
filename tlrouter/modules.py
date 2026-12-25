@@ -30,6 +30,14 @@ def _save(mods):
 def install(name, out=print):
     if name not in MODULES:
         raise KeyError("module inconnu : %s (modules : %s)" % (name, " ".join(MODULES)))
+    need = MODULES[name].get("min-ram-mb")
+    if need:
+        from .apply import mem_total_mb
+        mem = mem_total_mb()
+        if mem and mem < need:
+            raise RuntimeError("le module %s demande %d Mo de RAM, cette machine en a %d : "
+                               "utiliser plutot les protections integrees (firewall threat-feed, "
+                               "firewall dos-policy, system dns-filter)" % (name, need, mem))
     pkgs = MODULES[name]["apk"]
     if pkgs:
         out("Installation de %s ..." % " ".join(pkgs))
@@ -49,6 +57,14 @@ def remove(name, config, out=print):
                  if i["security-mode"] == "captive-portal"]
     if used:
         raise RuntimeError("module utilise par : %s" % ", ".join(used))
+    need = MODULES[name].get("min-ram-mb")
+    if need:
+        from .apply import mem_total_mb
+        mem = mem_total_mb()
+        if mem and mem < need:
+            raise RuntimeError("le module %s demande %d Mo de RAM, cette machine en a %d : "
+                               "utiliser plutot les protections integrees (firewall threat-feed, "
+                               "firewall dos-policy, system dns-filter)" % (name, need, mem))
     pkgs = MODULES[name]["apk"]
     if pkgs:
         subprocess.run(["apk", "del", "--no-progress"] + pkgs, capture_output=True)

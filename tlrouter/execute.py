@@ -22,7 +22,9 @@ WORDS = {
     "shutdown": "eteindre",
     "module": "module list | install <nom> | remove <nom>",
     "wireguard": "wireguard genkey | client-config <tunnel> <pair>",
+    "vpn": "vpn profile <serveur|ssl> <utilisateur> | certificate <nom> | revoke ipsec|openvpn <nom> | ca",
     "ddns": "ddns update",
+    "security": "security update (listes de blocage, filtrage DNS, regles IPS) | unban <ip|all>",
     "update": "update check | update now (mise a jour du systeme)",
     "date": "afficher la date",
 }
@@ -140,6 +142,53 @@ def run(s, args):
         from .guard import ddns_update_all
         for l in ddns_update_all(s.cfg, force=True):
             s.out(l)
+    elif w == "vpn":
+        from . import apply as A, pki
+        sub = rest[0] if rest else ""
+        try:
+            if sub == "profile" and len(rest) == 3:
+                for l in A.ovpn_profile(s.cfg, rest[1], rest[2]).splitlines():
+                    s.out(l)
+            elif sub == "certificate" and len(rest) == 2:
+                b64, pw = pki.client_p12(rest[1])
+                s.out("# certificat IPsec de %s (PKCS#12, base64). Mot de passe d'import : %s" % (rest[1], pw))
+                s.out("# sur un PC : enregistrer les lignes ci-dessous puis 'base64 -d fichier > %s.p12'" % rest[1])
+                for i in range(0, len(b64), 76):
+                    s.out(b64[i:i + 76])
+            elif sub == "revoke" and len(rest) == 3 and rest[1] in ("ipsec", "openvpn"):
+                if rest[1] == "ipsec":
+                    pki.revoke(rest[2])
+                    pki.install_swanctl(A.ROOT)
+                    subprocess.run(["swanctl", "--load-creds"], capture_output=True)
+                else:
+                    A.ovpn_revoke(rest[2])
+                s.out("certificat de %s revoque" % rest[2])
+            elif sub == "ca":
+                for l in pki.ca_pem().splitlines():
+                    s.out(l)
+            else:
+                raise CliError(WORDS[w])
+        except (pki.PkiError, A.ApplyError) as e:
+            raise CliError(str(e))
+    elif w == "security":
+        from .guard import security_updates
+        sub = rest[0] if rest else ""
+        if sub == "update":
+            if not security_updates(s.cfg, force=True, out=s.out):
+                s.out("rien a mettre a jour (aucune liste, filtrage DNS ou IPS active)")
+        elif sub == "unban" and len(rest) == 2:
+            if rest[1] == "all":
+                r = subprocess.run(["nft", "flush", "set", "inet", "tlr", "dos_ban"], capture_output=True, text=True)
+            else:
+                try:
+                    ipaddress.IPv4Address(rest[1])
+                except ValueError:
+                    raise CliError("adresse IPv4 attendue")
+                r = subprocess.run(["nft", "delete", "element", "inet", "tlr", "dos_ban", "{ %s }" % rest[1]],
+                                   capture_output=True, text=True)
+            s.out("debanni" if r.returncode == 0 else (r.stderr.strip() or "introuvable"))
+        else:
+            raise CliError(WORDS[w])
     elif w == "update":
         sub = rest[0] if rest else "check"
         if sub == "check":

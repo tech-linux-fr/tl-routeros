@@ -109,6 +109,17 @@ class Lock:
 
 # ---------------------------------------------------------------- noyau
 
+def mem_total_mb():
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
 SYSCTL = {
     "net.ipv4.ip_forward": "1",
     "net.ipv4.conf.all.rp_filter": "2",
@@ -126,6 +137,12 @@ SYSCTL = {
 
 def apply_sysctl(c):
     vals = dict(SYSCTL)
+    # table de suivi des connexions proportionnee a la RAM (~300 octets par entree)
+    mem = mem_total_mb()
+    if mem:
+        vals["net.netfilter.nf_conntrack_max"] = str(max(16384, min(262144, mem * 256)))
+    sd = c.get("system sdwan")
+    vals["net.ipv4.fib_multipath_hash_policy"] = "1" if sd["load-balance-mode"] == "session" else "0"
     v6 = "0" if c.get("system global")["ipv6"] == "enable" else "1"
     vals["net.ipv6.conf.all.disable_ipv6"] = v6
     vals["net.ipv6.conf.default.disable_ipv6"] = v6
@@ -382,7 +399,7 @@ def _apply_nft(c, fastpath):
         try:
             for item in json.loads(r.stdout or "{}").get("nftables", []):
                 s = item.get("set")
-                if s and s.get("elem") and ("set %s " % s["name"]) in text:
+                if s and s.get("elem") and ("set %s " % s["name"]) in text and keep_set(s["name"]):
                     elems = []
                     for e in s["elem"]:
                         if isinstance(e, dict) and "elem" in e:
@@ -402,6 +419,16 @@ def _apply_nft(c, fastpath):
     if r.returncode != 0:
         raise ApplyError("regles de pare-feu refusees par nftables :\n" + r.stderr.strip())
     sh(["nft", "-f", path])
+    from . import security
+    err = security.load_feeds(c, R.setname)
+    if err:
+        raise ApplyError("listes de blocage : " + err)
+
+
+def keep_set(name):
+    """sets dont on garde le contenu d'une application a l'autre (les listes sont rechargees du cache,
+    les compteurs anti-DoS repartent de zero, les bannis restent bannis)"""
+    return name == "dos_ban" or not name.startswith(("tf_", "dos_"))
 
 
 # ---------------------------------------------------------------- dnsmasq
@@ -409,6 +436,12 @@ def _apply_nft(c, fastpath):
 def apply_dnsmasq(c):
     if not DRY["on"]:
         os.makedirs(LIB, exist_ok=True)
+    if c.get("system dns-filter")["status"] == "enable" and not DRY["on"]:
+        from .security import DNSF
+        if not os.path.exists(DNSF):
+            os.makedirs(os.path.dirname(DNSF), exist_ok=True)
+            with open(DNSF, "w") as f:
+                f.write("# filtrage DNS : listes pas encore telechargees\n")
     changed = write_file("/etc/dnsmasq.d/tlrouter.conf", R.dnsmasq_conf(c))
     changed |= write_file("/etc/dnsmasq.conf", "# TL-RouterOS\nconf-dir=/etc/dnsmasq.d,*.conf\n")
     write_file("/etc/resolv.conf", "nameserver 127.0.0.1\nsearch %s\n" % c.get("system dns")["domain"])
@@ -428,8 +461,9 @@ def _route_cmd(r):
             cmd += ["via", r["via"]]
         if r.get("dev"):
             cmd += ["dev", r["dev"]]
-        cmd += ["onlink"] if r.get("via") and r.get("dev") and r["proto"] == R.PROTO_STATIC and False else []
     cmd += ["metric", str(r["metric"]), "proto", str(r["proto"]), "table", r["table"]]
+    for nh in r.get("nexthops", []):
+        cmd += ["nexthop"] + (["via", nh["via"]] if nh.get("via") else []) + ["dev", nh["dev"], "weight", str(nh["weight"])]
     return cmd
 
 
@@ -523,21 +557,107 @@ def apply_wireguard(c):
         sh(["wg", "setconf", n, path])
 
 
+def _easyrsa(pki, args, name="openvpn"):
+    env = dict(os.environ, EASYRSA_PKI=pki, EASYRSA_BATCH="1", EASYRSA_ALGO="ec", EASYRSA_CURVE="secp384r1",
+               EASYRSA_DIGEST="sha384", EASYRSA_CERT_EXPIRE="825", EASYRSA_CRL_DAYS="3650")
+    # easy-rsa refuse un nom impose ailleurs que pour la CA
+    if args[0] == "build-ca":
+        env["EASYRSA_REQ_CN"] = "TL-RouterOS " + name
+    er = shutil.which("easyrsa") or "/usr/share/easy-rsa/easyrsa"
+    r = subprocess.run([er] + args, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise ApplyError("easy-rsa %s : %s" % (args[0], (r.stderr or r.stdout).strip()[-300:]))
+    return r
+
+
 def ensure_pki(name):
     pki = os.path.join(ETC, "pki", name)
-    if DRY["on"] or os.path.exists(os.path.join(pki, "tc.key")):
+    if DRY["on"]:
         return pki
-    os.makedirs(pki, exist_ok=True)
-    env = dict(os.environ, EASYRSA_PKI=pki, EASYRSA_BATCH="1", EASYRSA_ALGO="ec", EASYRSA_CURVE="secp384r1",
-               EASYRSA_REQ_CN="TL-RouterOS " + name)
-    er = shutil.which("easyrsa") or "/usr/share/easy-rsa/easyrsa"
-    subprocess.run([er, "init-pki", "soft"], env=env, capture_output=True)
-    for step in (["build-ca", "nopass"], ["build-server-full", "server", "nopass"]):
-        r = subprocess.run([er] + step, env=env, capture_output=True, text=True)
-        if r.returncode != 0:
-            raise ApplyError("easy-rsa %s : %s" % (step[0], r.stderr.strip()))
-    subprocess.run(["openvpn", "--genkey", "secret", os.path.join(pki, "tc.key")], capture_output=True)
+    if not os.path.exists(os.path.join(pki, "tc.key")):
+        os.makedirs(pki, exist_ok=True)
+        _easyrsa(pki, ["init-pki", "soft"], name)
+        _easyrsa(pki, ["build-ca", "nopass"], name)
+        _easyrsa(pki, ["build-server-full", "server", "nopass"], name)
+        subprocess.run(["openvpn", "--genkey", "secret", os.path.join(pki, "tc.key")], capture_output=True)
+    if not os.path.exists(os.path.join(pki, "crl.pem")):
+        _easyrsa(pki, ["gen-crl"], name)
+    # OpenVPN relit la CRL a chaque connexion, apres avoir abandonne root : copie lisible
+    with open(os.path.join(pki, "crl.pem")) as f:
+        write_file(R.OVPN_CRL, f.read(), 0o644)
     return pki
+
+
+def ovpn_client_cert(user):
+    """certificat personnel d'un client OpenVPN / VPN SSL : (cert PEM, cle PEM)"""
+    from .pki import safe_name
+    safe_name(user)
+    pki = ensure_pki("openvpn")
+    crt, key = os.path.join(pki, "issued", user + ".crt"), os.path.join(pki, "private", user + ".key")
+    if not os.path.exists(crt):
+        _easyrsa(pki, ["build-client-full", user, "nopass"])
+    with open(crt) as f:
+        c = f.read()
+    with open(key) as f:
+        k = f.read()
+    return c[c.index("-----BEGIN CERTIFICATE-----"):], k
+
+
+def ovpn_revoke(user):
+    from .pki import safe_name
+    safe_name(user)
+    pki = ensure_pki("openvpn")
+    if not os.path.exists(os.path.join(pki, "issued", user + ".crt")):
+        raise ApplyError("aucun certificat OpenVPN pour %s" % user)
+    _easyrsa(pki, ["revoke", user])
+    _easyrsa(pki, ["gen-crl"])
+    with open(os.path.join(pki, "crl.pem")) as f:
+        write_file(R.OVPN_CRL, f.read(), 0o644)
+
+
+def ovpn_profile(c, server, user):
+    s = R.ssl_as_openvpn(c) if server == "ssl" else c.get("vpn openvpn server", server)
+    if not s:
+        raise ApplyError("serveur OpenVPN inconnu : %s" % server)
+    pki = ensure_pki("openvpn")
+    files = {}
+    for k, f in (("ca", "ca.crt"), ("tc", "tc.key")):
+        with open(os.path.join(pki, f)) as fh:
+            files[k] = fh.read()
+    cert = key = None
+    if s["auth"] in ("certificate", "both"):
+        cert, key = ovpn_client_cert(user)
+    return R.openvpn_profile(c, server, s, files, user, cert, key)
+
+
+def write_vpn_auth(c, servers):
+    """bases des comptes pour le script d'authentification (qui tourne sans root)"""
+    from . import vpnauth
+    import grp
+    try:
+        gid = grp.getgrnam("nobody").gr_gid
+    except KeyError:
+        gid = 65534
+    cache_path = os.path.join(ETC, "vpnauth-cache.json")
+    try:
+        with open(cache_path) as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        cache = {}
+    for n in servers:
+        db = vpnauth.build_db(c, n, cache)
+        path = rp(vpnauth.db_path(n))
+        write_file(vpnauth.db_path(n), json.dumps(db, indent=1, sort_keys=True) + "\n", 0o640)
+        if not DRY["on"] and not ROOT:
+            os.chown(path, 0, gid)
+            os.chmod(path, 0o640)
+    if not DRY["on"]:
+        write_file(cache_path, json.dumps(cache), 0o600)
+        d = rp(vpnauth.FAILS_DIR)
+        os.makedirs(d, exist_ok=True)
+        if not ROOT:
+            os.chown(d, 0, gid)
+            os.chmod(d, 0o770)
 
 
 def apply_openvpn(c):
@@ -554,6 +674,8 @@ def apply_openvpn(c):
             continue
         wanted.add(n)
         pki = ensure_pki("openvpn")
+        if s["auth"] in ("user", "both"):
+            write_vpn_auth(c, [n])
         changed = write_file(conf, R.openvpn_conf(c, n, s, dev, pki, ssl=(n == "ssl")))
         if not DRY["on"] and not os.path.exists("/etc/init.d/" + svc) and os.path.exists("/etc/init.d/openvpn"):
             os.symlink("openvpn", "/etc/init.d/" + svc)
@@ -574,7 +696,16 @@ def apply_ipsec(c):
             os.unlink(path)
             sh(["swanctl", "--load-all", "--clear"], check=False)
         return
-    changed = write_file(path, R.swanctl_conf(c), 0o600)
+    changed = write_file("/etc/strongswan.d/tlrouter.conf", R.strongswan_conf())
+    names = R.ipsec_server_names(c)
+    if names and not DRY["on"]:
+        from . import pki
+        try:
+            changed |= pki.server_cert(names)
+            pki.install_swanctl(ROOT)
+        except pki.PkiError as e:
+            raise ApplyError("certificat IPsec : %s" % e)
+    changed |= write_file(path, R.swanctl_conf(c), 0o600)
     service("charon", "start")
     if changed:
         sh(["swanctl", "--load-all", "--clear"], check=False)
@@ -598,7 +729,9 @@ def apply_system(c):
     # SSH
     sshd = ("# genere par TL-RouterOS\nPort %d\nPermitRootLogin no\nPasswordAuthentication yes\n"
             "KbdInteractiveAuthentication no\nAllowGroups tlradmin\nClientAliveInterval 30\n"
-            "ClientAliveCountMax 4\nMaxAuthTries 4\nLoginGraceTime 30\nSubsystem sftp internal-sftp\n"
+            "ClientAliveCountMax 4\nMaxAuthTries 4\nLoginGraceTime 30\nMaxStartups 10:30:60\n"
+            "AllowTcpForwarding no\nAllowAgentForwarding no\nX11Forwarding no\nPermitTunnel no\n"
+            "Subsystem sftp internal-sftp\n"
             "Match Group tlradmin\n    ForceCommand /usr/bin/tlrouter cli\n" % g["admin-ssh-port"])
     changed = write_file("/etc/ssh/sshd_config.d/tlrouter.conf", sshd)
     main = rp("/etc/ssh/sshd_config")
@@ -702,6 +835,66 @@ def apply_shaper(c):
         write_file(state, json.dumps(sorted(shaped)))
 
 
+# ---------------------------------------------------------------- VRRP / IPS
+
+def apply_vrrp(c):
+    on = any(v["status"] == "enable" for _, v in c.items("system vrrp"))
+    if not on:
+        if os.path.exists(rp("/etc/keepalived/keepalived.conf")):
+            service("keepalived", "stop")
+        return
+    if write_file("/etc/keepalived/keepalived.conf", R.keepalived_conf(c), 0o600):
+        service("keepalived", "restart")
+    else:
+        service("keepalived", "start")
+
+
+IPS_CONF = "/etc/suricata/tlrouter.yaml"
+
+
+def ips_stop():
+    from .security import IPS_PID
+    pid = _pid_alive(IPS_PID)
+    if pid:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+
+
+def apply_ips(c, restart_only=False):
+    from . import security
+    ips = c.get("ips settings")
+    if ips["status"] != "enable":
+        if not DRY["on"]:
+            ips_stop()
+        return
+    devs = R.ips_devs(c)
+    if not devs:
+        raise ApplyError("IPS : aucune interface WAN a analyser")
+    changed = write_file(IPS_CONF, security.suricata_yaml(c, ips, devs))
+    if DRY["on"]:
+        return
+    if not os.path.exists(security.IPS_RULES):
+        # regles pas encore telechargees : le gardien s'en charge, l'IPS demarrera ensuite
+        return
+    os.makedirs(security.IPS_LOG, exist_ok=True)
+    pid = _pid_alive(security.IPS_PID)
+    if pid and changed:
+        ips_stop()
+        for _ in range(50):
+            if not _pid_alive(security.IPS_PID):
+                break
+            time.sleep(0.2)
+        pid = None
+    if not pid:
+        try:
+            os.unlink(security.IPS_PID)
+        except OSError:
+            pass
+        sh(security.ips_command(ips, devs, IPS_CONF))
+
+
 # ---------------------------------------------------------------- ensemble
 
 STEPS = [
@@ -717,6 +910,8 @@ STEPS = [
     ("IPsec", apply_ipsec),
     ("systeme", apply_system),
     ("limitation de debit", apply_shaper),
+    ("VRRP", apply_vrrp),
+    ("IPS", apply_ips),
 ]
 
 DYNAMIC = [("pare-feu", apply_nft), ("routes", apply_routes), ("DHCP/DNS", apply_dnsmasq), ("IPsec", apply_ipsec)]
@@ -733,6 +928,10 @@ def apply_all(c, steps=None, modules=None):
         skip.add("OpenVPN / VPN SSL")
     if "ipsec" not in mods:
         skip.add("IPsec")
+    if "vrrp" not in mods:
+        skip.add("VRRP")
+    if "ips" not in mods:
+        skip.add("IPS")
     warnings = []
     for name, fn in steps or STEPS:
         if name in skip:

@@ -64,7 +64,7 @@ else
   WAN=""; LAN=port1
   echo "Une seule carte : elle sert de LAN (le WAN se configurera plus tard)."
 fi
-demander "Adresse du LAN" "192.168.1.99/24"; LANIP=$REPONSE
+demander "Adresse du LAN" "10.20.0.1/24"; LANIP=$REPONSE
 demander "Serveur DHCP sur le LAN (o/n)" "o"; DHCP=$REPONSE
 while :; do
   printf "Mot de passe admin (8 caracteres min.) : "; stty -echo 2>/dev/null; read -r PW1; stty echo 2>/dev/null; echo
@@ -146,8 +146,8 @@ net = ipaddress.IPv4Interface(lanip).network
 ip = ipaddress.IPv4Interface(lanip).ip
 if dhcp.lower().startswith("o"):
     hosts = list(net.hosts())
-    start = hosts[min(10, len(hosts) - 2)]
-    end = hosts[min(110, len(hosts) - 1)]
+    start = hosts[99 if len(hosts) > 200 else len(hosts) // 3]
+    end = hosts[min(199, len(hosts) - 1)]
     if start <= ip <= end:
         start = ip + 1
     c.data["system dhcp server"] = {"1": {"interface": lan, "start-ip": str(start), "end-ip": str(end)}}

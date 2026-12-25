@@ -396,7 +396,7 @@ def discover_nics():
 # ---------------------------------------------------------------- usine
 
 def factory(ports=None):
-    """Config d'usine : port1 = WAN en DHCP, port2 = LAN 192.168.1.99/24 avec DHCP,
+    """Config d'usine : port1 = WAN en DHCP, port2 = LAN 10.20.0.1/24 avec DHCP,
     une politique LAN -> WAN avec NAT. Une seule carte : port1 en LAN."""
     ports = sorted(ports if ports is not None else load_ports().keys(), key=lambda s: int(re.sub(r"\D", "", s) or 0))
     c = Config()
@@ -405,12 +405,12 @@ def factory(ports=None):
     for p in ports:
         ifs[p] = {"type": "physical", "status": "down"}
     c.table("system admin")["admin"] = {"accprofile": "super_admin", "password": hash_password("admin")}
-    lan_ip = "192.168.1.99/24"
+    lan_ip = "10.20.0.1/24"
     if len(ports) >= 2:
         ifs[ports[0]] = {"type": "physical", "role": "wan", "mode": "dhcp", "allowaccess": ["ping"], "alias": "WAN"}
         ifs[ports[1]] = {"type": "physical", "role": "lan", "ip": lan_ip,
                          "allowaccess": ["ping", "https", "ssh", "dns", "dhcp"], "alias": "LAN"}
-        c.table("system dhcp server")["1"] = {"interface": ports[1], "start-ip": "192.168.1.110", "end-ip": "192.168.1.210"}
+        c.table("system dhcp server")["1"] = {"interface": ports[1], "start-ip": "10.20.0.100", "end-ip": "10.20.0.200"}
         c.table("system dns-server")[ports[1]] = {"interface": ports[1]}
         c.table("firewall policy")["1"] = {
             "name": "LAN vers Internet", "srcintf": [ports[1]], "dstintf": [ports[0]],
@@ -419,3 +419,52 @@ def factory(ports=None):
         ifs[ports[0]] = {"type": "physical", "role": "lan", "mode": "static", "ip": lan_ip,
                          "allowaccess": ["ping", "https", "ssh"]}
     return c.normalize()
+
+
+def follow_subnet(old, new):
+    """Quand l'IP d'une interface change de reseau, deplace les adresses du serveur DHCP
+    (plage, passerelle, reservations) qui etaient dans l'ancien reseau vers le nouveau,
+    au meme rang. Sinon, changer l'IP du LAN serait refuse tant que la plage n'est pas
+    corrigee... ce qu'on ne peut pas faire avant, puisqu'elle serait hors reseau.
+    Retourne la liste des changements (texte)."""
+    notes = []
+    oifs = old.table("system interface")
+    for name, i in new.table("system interface").items():
+        o = oifs.get(name)
+        if not o or o.get("ip") in (None, "", "0.0.0.0/0") or not i.get("ip") or i["ip"] == "0.0.0.0/0":
+            continue
+        try:
+            on = ipaddress.IPv4Interface(o["ip"]).network
+            nn = ipaddress.IPv4Interface(i["ip"]).network
+        except ValueError:
+            continue
+        if on == nn:
+            continue
+
+        def move(a):
+            if not a:
+                return a
+            x = ipaddress.IPv4Address(a)
+            if x not in on:
+                return a
+            off = int(x) - int(on.network_address)
+            if off >= nn.num_addresses - 1:
+                off = nn.num_addresses - 2
+            return str(nn.network_address + max(off, 1))
+
+        for k, d in new.table("system dhcp server").items():
+            if d.get("interface") != name:
+                continue
+            for f in ("start-ip", "end-ip", "default-gateway"):
+                if d.get(f):
+                    v = move(d[f])
+                    if v != d[f]:
+                        notes.append("dhcp server %s : %s %s -> %s" % (k, f, d[f], v))
+                        d[f] = v
+            for r in (d.get("reserved-address") or {}).values():
+                if r.get("ip"):
+                    v = move(r["ip"])
+                    if v != r["ip"]:
+                        notes.append("dhcp server %s : reservation %s -> %s" % (k, r["ip"], v))
+                        r["ip"] = v
+    return notes

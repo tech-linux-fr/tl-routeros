@@ -42,9 +42,9 @@ mkdir -p "$CACHE" "$CLES"
 BASE="alpine-base alpine-baselayout ?alpine-baselayout-data alpine-conf alpine-release openrc busybox busybox-openrc
       ?busybox-suid ?busybox-binsh ?mdev-openrc ?mdev-conf ?busybox-mdev-openrc musl-utils apk-tools"
 CORE="python3 nftables dnsmasq iproute2 iproute2-tc iproute2-ss chrony openssh-server
-      conntrack-tools tcpdump ethtool openssl kmod busybox-extras logrotate"
+      conntrack-tools tcpdump ethtool openssl kmod busybox-extras logrotate ca-certificates-bundle"
 INSTALL="sfdisk dosfstools syslinux mtools blkid"
-MODS="wireguard-tools openvpn easy-rsa strongswan ppp-pppoe net-snmp frr"
+MODS="wireguard-tools openvpn easy-rsa strongswan ppp-pppoe net-snmp frr keepalived"
 
 echo "==> Outils"
 # en root, les outils manquants sont installes ; sinon (serveur de construction) ils doivent l'etre deja

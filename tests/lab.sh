@@ -14,7 +14,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 SRC=$(pwd)
 T=$(mktemp -d /tmp/tlr-lab.XXXX)
-export TLR_ETC=$T/etc TLR_RUN=$T/run TLR_ROOT=$T/root TLR_MODULES=wireguard
+export TLR_ETC=$T/etc TLR_RUN=$T/run TLR_ROOT=$T/root TLR_MODULES=wireguard TLR_CACHE=$T/cache
 export PYTHONPATH=$SRC
 mkdir -p $TLR_ETC $TLR_RUN/lease $TLR_ROOT/etc/dnsmasq.d
 OK=0; KO=0
@@ -28,18 +28,19 @@ tlr() { ip netns exec r unshare -u python3 -m tlrouter "$@"; }
 nettoyer() {
   for p in $(cat $T/*.pid 2>/dev/null); do kill $p 2>/dev/null; done
   pkill -f "tlr-lab" 2>/dev/null
-  for n in r isp lan v10; do ip netns del $n 2>/dev/null; done
+  for n in r isp isp2 lan v10; do ip netns del $n 2>/dev/null; done
 }
 [ -n "${GARDER:-}" ] || trap nettoyer EXIT
 nettoyer
 
 # ---------------------------------------------------------------- topologie
-for n in r isp lan v10; do ip netns add $n; ip -n $n link set lo up; done
+for n in r isp isp2 lan v10; do ip netns add $n; ip -n $n link set lo up; done
 ip link add port1 netns r type veth peer name isp0 netns isp
 ip link add port2 netns r type veth peer name lan0 netns lan
 ip link add port3 netns r type veth peer name v0 netns v10
+ip link add port4 netns r type veth peer name isp20 netns isp2
 cat > $TLR_ETC/ports.json <<EOF
-{"port1":{"mac":"","driver":"veth","bus":"1"},"port2":{"mac":"","driver":"veth","bus":"2"},"port3":{"mac":"","driver":"veth","bus":"3"}}
+{"port1":{"mac":"","driver":"veth","bus":"1"},"port2":{"mac":"","driver":"veth","bus":"2"},"port3":{"mac":"","driver":"veth","bus":"3"},"port4":{"mac":"","driver":"veth","bus":"4"}}
 EOF
 
 ip -n isp addr add 203.0.113.1/24 dev isp0; ip -n isp link set isp0 up
@@ -157,6 +158,50 @@ fi
 echo "== 9. affichage"
 t "show reproduit la config" sh -c "ip netns exec r python3 -m tlrouter show | grep -q 'edit \"$IF10\"'"
 t "get router info routing-table all" sh -c "ip netns exec r python3 -m tlrouter cli -c 'get router info routing-table all' | grep -q '0.0.0.0/0'"
+
+echo "== 10. protections (listes, anti force brute, filtrage DNS)"
+ip -n isp addr add 198.51.100.2/32 dev lo
+mkdir -p $TLR_CACHE/feeds
+printf '198.51.100.1/32\n198.51.100.2/32\n' > $TLR_CACHE/feeds/test.txt
+t "ping Internet avant la liste" ip netns exec lan ping -c1 -W1 198.51.100.1
+tlr cli -c 'config firewall threat-feed' 'edit test' 'set url https://exemple.invalid/liste.txt' \
+  'set direction both' 'set refresh 10080' 'next' 'end' >/dev/null
+t "liste chargee depuis le cache" R sh -c "nft list set inet tlr tf_test | grep -q 198.51.100.1"
+nt "sortant : le LAN ne joint plus une IP de la liste" ip netns exec lan ping -c1 -W1 198.51.100.1
+nt "entrant : une IP de la liste ne joint plus le WAN" ip netns exec isp ping -c1 -W1 -I 198.51.100.2 $WANIP
+t "une IP hors liste joint toujours le WAN" ip netns exec isp ping -c1 -W1 $WANIP
+tlr cli -c 'config firewall threat-feed' 'delete test' 'end' >/dev/null
+t "liste retiree : Internet de nouveau joignable" ip netns exec lan ping -c1 -W1 198.51.100.1
+
+tlr cli -c 'config firewall dos-policy' 'set ssh-rate 3' 'end' >/dev/null
+for i in 1 2 3 4 5 6; do ip netns exec isp busybox nc -w 1 $WANIP 22 </dev/null >/dev/null 2>&1; done
+t "force brute SSH : IP bannie" R sh -c "nft list set inet tlr dos_ban | grep -q 203.0.113.1"
+nt "IP bannie : plus de ping" ip netns exec isp ping -c1 -W1 $WANIP
+t "execute security unban all" sh -c "ip netns exec r python3 -m tlrouter cli -c 'execute security unban all' | grep -q debanni"
+t "debannie : ping de nouveau" ip netns exec isp ping -c1 -W1 $WANIP
+
+printf 'local=/pub.example/\n' > $TLR_CACHE/dnsfilter.conf
+tlr cli -c 'config system dns-filter' 'set status enable' 'set block-dot enable' 'end' >/dev/null
+kill $(cat $T/rdns.pid) 2>/dev/null; sleep 0.3
+R dnsmasq --conf-file=$TLR_ROOT/etc/dnsmasq.d/tlrouter.conf --pid-file=$T/rdns.pid --port=53
+t "dnsmasq inclut le filtrage" grep -q "conf-file=$TLR_CACHE/dnsfilter.conf" $TLR_ROOT/etc/dnsmasq.d/tlrouter.conf
+t "domaine bloque : NXDOMAIN" ip netns exec lan sh -c "busybox nslookup x.pub.example 192.168.1.99 2>&1 | grep -q -e NXDOMAIN -e \"can't find\""
+t "DNS force : une requete vers un autre serveur est servie par le routeur" ip netns exec lan sh -c "busybox nslookup lab-router.lan 203.0.113.1 >/dev/null 2>&1 || busybox nslookup localhost 203.0.113.1"
+t "DoT 853 bloque" R sh -c "nft list chain inet tlr forward | grep -q 'tcp dport 853'"
+
+echo "== 11. SD-WAN (deux WAN en ECMP)"
+ip -n isp2 addr add 192.0.2.1/24 dev isp20; ip -n isp2 link set isp20 up
+ip -n isp2 addr add 198.51.100.1/32 dev lo
+tlr cli -c 'config system interface' 'edit port4' 'set status up' 'set role wan' 'set ip 192.0.2.2/24' 'set allowaccess ping' 'next' 'end' \
+  'config router static' 'edit 1' 'set gateway 192.0.2.1' 'set device port4' 'set distance 5' 'next' 'end' \
+  'config firewall policy' 'edit 4' 'set srcintf port2' 'set dstintf port4' 'set srcaddr lan-net' 'set dstaddr all' \
+     'set service ALL' 'set action accept' 'set nat enable' 'next' 'end' \
+  'config system sdwan' 'set status enable' 'config member' 'edit port1' 'next' 'edit port4' 'set weight 2' 'next' 'end' 'end' >/dev/null
+t "route par defaut ECMP sur les deux WAN" R sh -c "ip route show default | grep -q 'nexthop via 203.0.113.1 dev port1 weight 1' && ip route show default | grep -q 'nexthop via 192.0.2.1 dev port4 weight 2'"
+t "hachage par session (L4)" R sh -c "[ \$(cat /proc/sys/net/ipv4/fib_multipath_hash_policy) = 1 ]"
+t "le LAN joint Internet via le SD-WAN" ip netns exec lan ping -c1 -W1 198.51.100.1
+for p in 1 2 3 4 5 6 7 8 9 10 11 12; do ip netns exec lan busybox nc -w 1 198.51.100.1 $((1000+p)) </dev/null >/dev/null 2>&1; done
+t "les connexions passent par les deux WAN" R sh -c "nft list chain inet tlr forward | grep '\"policy 1' | grep -qv 'packets 0 ' && nft list chain inet tlr forward | grep '\"policy 4\"' | grep -qv 'packets 0 '"
 
 echo
 echo "Resultat : $OK reussis, $KO en echec"

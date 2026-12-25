@@ -6,6 +6,7 @@ Gardien (service tlrouter-guard, relance par OpenRC s'il s'arrete) :
   - DDNS
   - relance des clients DHCP/PPPoE tombes
   - sauvegarde automatique
+  - listes de blocage, filtrage DNS et regles IPS (telechargement en tache de fond)
 Et les evenements des clients DHCP (udhcpc) et PPPoE (pppd).
 """
 
@@ -15,6 +16,7 @@ import json
 import os
 import socket
 import subprocess
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -120,7 +122,8 @@ class Guard:
     def __init__(self):
         self.next_probe = {}
         self.state = {}
-        self.last = {"fqdn": 0, "clients": 0, "backup": 0}
+        self.last = {"fqdn": 0, "clients": 0, "backup": 0, "security": 0, "ips": 0}
+        self.worker = None
         self.ddns_next = {}
         try:
             with open(LINKMON) as f:
@@ -179,6 +182,13 @@ class Guard:
                 txn.log("clients : %s" % e)
         for line in ddns_update_all(c, nexts=self.ddns_next):
             txn.log(line)
+        if now - self.last["security"] > 60 and not (self.worker and self.worker.is_alive()):
+            self.last["security"] = now
+            self.worker = threading.Thread(target=security_updates, args=(c,), daemon=True)
+            self.worker.start()
+        if now - self.last["ips"] > 30:
+            self.last["ips"] = now
+            ips_watch(c)
         ab = c.get("system auto-backup")
         if ab["status"] == "enable" and ab["url"] and now - self.last["backup"] > ab["interval"] * 60:
             self.last["backup"] = now
@@ -191,6 +201,80 @@ class Guard:
             except Exception as e:
                 txn.log("gardien : %s" % e)
             time.sleep(1)
+
+
+def _due(age, minutes):
+    return age is None or age > minutes * 60
+
+
+def security_updates(c, force=False, out=None):
+    """telecharge ce qui est perime ; renvoie des lignes de compte rendu"""
+    from . import security as S
+    lines = []
+    say = (lambda m: (lines.append(m), out(m) if out else None))
+    feeds_changed = False
+    for n, f in c.items("firewall threat-feed"):
+        if f["status"] != "enable" or not (force or _due(S.feed_age(n), f["refresh"])):
+            continue
+        try:
+            nb = S.update_feed(n, f)
+            feeds_changed = True
+            say("liste %s : %d reseaux" % (n, nb))
+        except Exception as e:
+            say("liste %s : echec (%s)" % (n, e))
+    if feeds_changed:
+        err = S.load_feeds(c, R.setname)
+        if err:
+            say("listes : chargement refuse par nftables : %s" % err)
+    df = c.get("system dns-filter")
+    if df["status"] == "enable" and (force or _due(S.dnsfilter_age(), df["refresh"])):
+        try:
+            nb, errs = S.update_dnsfilter(df)
+            for e in errs:
+                say("filtrage DNS : %s" % e)
+            say("filtrage DNS : %d domaines bloques" % nb)
+            A.service("dnsmasq", "restart")
+        except Exception as e:
+            say("filtrage DNS : echec (%s)" % e)
+    ips = c.get("ips settings")
+    from .modules import installed
+    if ips["status"] == "enable" and "ips" in installed() and (force or _due(S.ips_age(), ips["refresh"])):
+        try:
+            nb = S.update_ips(ips)
+            say("IPS : %d regles chargees" % nb)
+            pid = A._pid_alive(S.IPS_PID)
+            if pid:
+                os.kill(pid, 12)   # SIGUSR2 : relecture des regles sans coupure
+            else:
+                with A.Lock():
+                    A.apply_ips(c)
+        except Exception as e:
+            say("IPS : echec de la mise a jour des regles (%s)" % e)
+    for l in lines:
+        txn.log(l)
+    return lines
+
+
+def ips_watch(c):
+    """relance Suricata s'il est tombe, et borne la taille du journal d'alertes"""
+    from . import security as S
+    from .modules import installed
+    ips = c.get("ips settings")
+    if ips["status"] != "enable" or "ips" not in installed():
+        return
+    eve = os.path.join(S.IPS_LOG, "eve.json")
+    try:
+        if os.path.getsize(eve) > 20 * 1024 * 1024:
+            os.truncate(eve, 0)
+    except OSError:
+        pass
+    if os.path.exists(S.IPS_RULES) and not A._pid_alive(S.IPS_PID):
+        try:
+            with A.Lock():
+                A.apply_ips(c)
+            txn.log("IPS : Suricata (re)demarre")
+        except Exception as e:
+            txn.log("IPS : %s" % e)
 
 
 def refresh_fqdn(c):

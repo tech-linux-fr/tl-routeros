@@ -153,6 +153,87 @@ def get_performance(c):
     return L
 
 
+def get_threats(c):
+    from . import security as S
+    L = []
+    for n, f in c.items("firewall threat-feed"):
+        age = S.feed_age(n)
+        L.append("%-16s %-8s %-8s %7d reseaux  %s" % (
+            n, f["type"], f["direction"], len(S.cached_feed(n)),
+            "jamais telechargee" if age is None else "il y a %d min" % (age // 60)))
+    ban = _json(["nft", "-j", "list", "set", "inet", "tlr", "dos_ban"])
+    banned = []
+    for item in (ban.get("nftables", []) if isinstance(ban, dict) else []):
+        st = item.get("set")
+        if st:
+            for e in st.get("elem", []):
+                banned.append(str(e["elem"]["val"]) if isinstance(e, dict) and "elem" in e else str(e))
+    L.append("IP bannies automatiquement : %d %s" % (len(banned), " ".join(banned[:50])))
+    df = c.get("system dns-filter")
+    if df["status"] == "enable":
+        age = S.dnsfilter_age()
+        try:
+            with open(S.DNSF) as fh:
+                head = fh.readline().strip().lstrip("# ")
+        except OSError:
+            head = "pas encore telecharge"
+        L.append("filtrage DNS : %s%s" % (head, "" if age is None else " (il y a %d min)" % (age // 60)))
+    return L or ["aucune protection configuree"]
+
+
+def get_ips(c):
+    from . import security as S
+    ips = c.get("ips settings")
+    if ips["status"] != "enable":
+        return ["IPS desactive (config ips settings)"]
+    pid = None
+    try:
+        with open(S.IPS_PID) as f:
+            pid = int(f.read().strip())
+        os.kill(pid, 0)
+    except (OSError, ValueError):
+        pid = None
+    L = ["Suricata : %s, mode %s, interfaces %s" % ("actif (pid %d)" % pid if pid else "arrete", ips["mode"],
+                                                     " ".join(R.ips_devs(c)))]
+    try:
+        with open(S.IPS_RULES) as f:
+            L.append("regles : %d" % sum(1 for _ in f))
+    except OSError:
+        L.append("regles : pas encore telechargees (execute security update)")
+    alerts = []
+    try:
+        with open(os.path.join(S.IPS_LOG, "eve.json")) as f:
+            for line in f.readlines()[-200:]:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if "alert" in e:
+                    a = e["alert"]
+                    alerts.append("%s %s %s:%s -> %s:%s [%s] %s" % (
+                        e.get("timestamp", "")[:19], a.get("action", ""), e.get("src_ip"), e.get("src_port", ""),
+                        e.get("dest_ip"), e.get("dest_port", ""), a.get("severity", ""), a.get("signature", "")))
+    except OSError:
+        pass
+    L.append("dernieres alertes :")
+    L += alerts[-20:] or ["  aucune"]
+    return L
+
+
+def get_vrrp(c):
+    L = []
+    for n, v in c.items("system vrrp"):
+        i = c.get("system interface", v["interface"]) or {}
+        dev = R.l3dev(v["interface"], i) if v["interface"] else ""
+        have = set()
+        for a in _json(["ip", "-j", "-4", "addr", "show", "dev", dev]) if dev else []:
+            for x in a.get("addr_info", []):
+                have.add("%s/%s" % (x["local"], x["prefixlen"]))
+        master = all(x in have for x in v["vrip"]) and v["vrip"]
+        L.append("%-12s vrid %-3d %-8s %s  %s" % (n, v["vrid"], dev, "MAITRE" if master else "secours", " ".join(v["vrip"])))
+    return L or ["aucun groupe VRRP (config system vrrp)"]
+
+
 GETTERS = [
     ("system status", get_status),
     ("system interface physical", get_interfaces),
@@ -164,6 +245,9 @@ GETTERS = [
     ("router info routing-table all", get_routes),
     ("vpn wireguard status", get_wireguard),
     ("vpn ipsec tunnel summary", get_ipsec),
+    ("firewall threat status", get_threats),
+    ("ips status", get_ips),
+    ("system vrrp status", get_vrrp),
 ]
 
 DIAG_WORDS = ["sys", "sniffer", "firewall", "netlink", "debug"]

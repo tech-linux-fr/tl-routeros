@@ -4,7 +4,7 @@
 import ipaddress
 
 from . import schema as SC
-from .model import ConfError, is_table, load_ports
+from .model import ConfError, dec, is_table, load_ports
 
 
 def installed_modules():
@@ -165,10 +165,114 @@ def validate(c, ports=None, modules=None):
         if p1["type"] == "dynamic" and not (p1["ipv4-start-ip"] and p1["ipv4-end-ip"]):
             err("ipsec %s : pool nomades ipv4-start-ip / ipv4-end-ip manquant" % k)
 
+    # VPN : algorithmes faibles, cles partagees, identites
+    import re as _re
+    weak = {"des", "3des", "md5", "sha1", "modp768", "modp1024", "modp1536", "blowfish", "cast128", "null", "aes128cbc"}
+
+    def weak_tokens(props):
+        return sorted({t for p in props for t in _re.split(r"[-_]", p.lower()) if t in weak})
+
+    for k, p1 in c.items("vpn ipsec phase1-interface"):
+        w_ = weak_tokens(p1["proposal"])
+        if w_:
+            err("ipsec %s : algorithmes trop faibles refuses dans proposal (%s)" % (k, " ".join(w_)))
+        for pk, p2 in p1["phase2"].items():
+            w_ = weak_tokens(p2["proposal"])
+            if w_:
+                err("ipsec %s phase2 %s : algorithmes trop faibles refuses (%s)" % (k, pk, " ".join(w_)))
+        if p1["authmethod"] == "psk":
+            if p1["type"] == "dynamic":
+                err("ipsec %s : nomades avec cle partagee refuses (un utilisateur pourrait se faire passer pour "
+                    "le routeur) : 'set authmethod eap' ou 'signature'" % k)
+            if p1["psksecret"] and len(dec(p1["psksecret"])) < 20:
+                err("ipsec %s : cle partagee trop courte (20 caracteres minimum)" % k)
+        else:
+            if not p1["local-id"]:
+                err("ipsec %s : 'set local-id <nom DNS public du routeur>' obligatoire (il va dans le certificat)" % k)
+        if p1["ike-version"] == "1" and p1["type"] == "dynamic":
+            err("ipsec %s : IKEv1 refuse pour les nomades, utiliser IKEv2" % k)
+
+    # comptes des VPN : mots de passe solides
+    vpn_groups = set(ssl_groups := c.get("vpn ssl settings")["groups"]) if c.get("vpn ssl settings")["status"] == "enable" else set()
+    for _, s_ in c.items("vpn openvpn server"):
+        if s_["status"] == "enable" and s_["auth"] in ("user", "both"):
+            vpn_groups |= set(s_["groups"])
+    for _, p1 in c.items("vpn ipsec phase1-interface"):
+        if p1["authmethod"] == "eap":
+            vpn_groups |= set(p1["groups"])
+    for g in sorted(vpn_groups):
+        gr = c.get("user group", g)
+        for u in (gr["member"] if gr else []):
+            lu = c.get("user local", u)
+            if lu and lu["type"] == "password" and len(dec(lu["passwd"])) < 12:
+                err("user local %s : mot de passe VPN trop court (12 caracteres minimum)" % u)
+
+    # WireGuard : un pair ne doit pas pouvoir capter le trafic d'un autre
+    for k, w in c.items("vpn wireguard"):
+        nets = []
+        for pk, peer in w["peer"].items():
+            for a in peer["allowed-ips"]:
+                n = ipaddress.IPv4Network(a, strict=False)
+                if n.prefixlen == 0 and len(w["peer"]) > 1:
+                    err("vpn wireguard %s peer %s : 0.0.0.0/0 interdit quand le tunnel a plusieurs pairs" % (k, pk))
+                for other, on in nets:
+                    if other != pk and n.overlaps(on):
+                        err("vpn wireguard %s : %s (%s) chevauche %s (%s)" % (k, a, pk, on, other))
+                nets.append((pk, n))
+
     ssl = c.get("vpn ssl settings")
     if ssl["status"] == "enable" and not ssl["source-interface"]:
         err("vpn ssl settings : 'set source-interface' manquant")
 
+    # protections, SD-WAN, VRRP, IPS
+    import re
+    for k, f in c.items("firewall threat-feed"):
+        if f["type"] == "ip-list" and not re.match(r"https?://", f["url"]):
+            err("firewall threat-feed %s : 'set url' (http:// ou https://) manquant" % k)
+        if f["type"] == "country":
+            if not f["country"]:
+                err("firewall threat-feed %s : 'set country' manquant (ex. cn ru)" % k)
+            for cc in f["country"]:
+                if not re.fullmatch(r"[A-Za-z]{2}", cc):
+                    err("firewall threat-feed %s : code pays invalide '%s' (2 lettres)" % (k, cc))
+    df = c.get("system dns-filter")
+    for u in df["blocklist"]:
+        if not re.match(r"https?://", u):
+            err("system dns-filter : blocklist '%s' doit commencer par http:// ou https://" % u)
+    sd = c.get("system sdwan")
+    if sd["status"] == "enable":
+        if len(sd["member"]) < 2:
+            err("system sdwan : il faut au moins deux membres (config member / edit <interface>)")
+        for m in sd["member"]:
+            if m not in ifs:
+                err("system sdwan member %s : interface inconnue" % m)
+            elif ifs[m]["role"] != "wan":
+                err("system sdwan member %s : l'interface doit avoir 'set role wan'" % m)
+    vrids = {}
+    for k, v in c.items("system vrrp"):
+        if not v["interface"]:
+            err("system vrrp %s : 'set interface' manquant" % k)
+        if not v["vrip"]:
+            err("system vrrp %s : 'set vrip' manquant" % k)
+        key = (v["interface"], v["vrid"])
+        if key in vrids:
+            err("system vrrp %s : vrid %d deja utilise par %s sur cette interface" % (k, v["vrid"], vrids[key]))
+        vrids[key] = k
+    ips = c.get("ips settings")
+    if ips["status"] == "enable":
+        if not ips["categories"]:
+            err("ips settings : aucune categorie de regles")
+        if not ips["interface"] and not any(i["role"] == "wan" for i in ifs.values()):
+            err("ips settings : aucune interface WAN, preciser 'set interface'")
+
+    # administration exposee sur Internet avec le mot de passe d'usine : refuse
+    from .model import check_password
+    exposed = [n for n, i in ifs.items() if i["role"] == "wan" and set(i["allowaccess"]) & {"http", "https", "ssh"}]
+    if exposed:
+        for n, a in c.items("system admin"):
+            if a["password"] and check_password("admin", a["password"]):
+                err("system admin %s : mot de passe d'usine interdit quand l'administration est ouverte sur le WAN (%s)"
+                    % (n, " ".join(exposed)))
     admins = c.items("system admin")
     if not any(a["accprofile"] == "super_admin" for _, a in admins):
         err("system admin : il faut au moins un compte super_admin")

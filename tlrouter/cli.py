@@ -28,10 +28,10 @@ import time
 from . import schema as SC
 from . import txn
 from .model import (Config, ConfError, fmt_value, full_entry, is_table, parse_value, subtables,
-                    defaults_of, quote, load_ports, dec)
+                    defaults_of, quote, load_ports, dec, follow_subnet)
 from .check import validate
 
-VERSION = "1.0.0"
+VERSION = "1.2.0"
 
 
 class CliError(Exception):
@@ -443,6 +443,9 @@ class Session:
         if not self.check:
             self.frames = []
             return
+        if self.snapshot and f.path == "system interface":
+            for n in follow_subnet(self.snapshot, self.cfg):
+                self.out("  (suit le nouveau reseau) " + n)
         errs = validate(self.cfg)
         if errs:
             self.out("Modification refusee, corriger puis 'end' (ou 'abort') :")
@@ -644,7 +647,18 @@ def interactive(user=None, profile=None):
     p = txn.pending()
     if p:
         print("Attention : une modification attend confirmation ('execute confirm' pour la garder).")
+    import signal
+
+    class Idle(Exception):
+        pass
+
+    def _idle(signum, frame):
+        raise Idle()
+
+    signal.signal(signal.SIGALRM, _idle)
     while True:
+        # deconnexion apres admintimeout minutes sans commande (une modif en attente n'est pas confirmee)
+        signal.alarm(s.cfg.get("system global")["admintimeout"] * 60)
         try:
             line = input(s.prompt())
         except EOFError:
@@ -653,6 +667,11 @@ def interactive(user=None, profile=None):
         except KeyboardInterrupt:
             print()
             continue
+        except Idle:
+            print("\nDeconnexion apres %d min d'inactivite." % s.cfg.get("system global")["admintimeout"])
+            break
+        finally:
+            signal.alarm(0)
         s.touch()
         try:
             if not s.run_line(line):
