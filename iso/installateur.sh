@@ -118,6 +118,13 @@ echo
 demander "Disque cible" "$DEF"; DISK=/dev/$REPONSE
 [ -b "$DISK" ] || { echo "$DISK introuvable"; exit 1; }
 echo
+# taille de la partition : 1 Go, ou tout le disque s'il est plus petit (carte CF, DOM, petit SSD)
+DISQUE_MO=$(( $(cat /sys/block/${DISK#/dev/}/size) / 2048 ))
+BESOIN_MO=$(( $(du -sm "$MEDIA" 2>/dev/null | cut -f1) + 64 ))
+if [ "$DISQUE_MO" -lt "$BESOIN_MO" ]; then
+  echo "$DISK est trop petit : $DISQUE_MO Mo, il faut au moins $BESOIN_MO Mo."; exit 1
+fi
+[ "$DISQUE_MO" -gt $((TAILLE_MO + 1)) ] || TAILLE_MO=$((DISQUE_MO - 2))
 echo "TOUT le contenu de $DISK va etre efface."
 demander "Taper EFFACER pour continuer" ""
 [ "$REPONSE" = "EFFACER" ] || { echo "Annule."; exit 1; }
