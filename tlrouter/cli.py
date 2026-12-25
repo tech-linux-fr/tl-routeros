@@ -31,7 +31,7 @@ from .model import (Config, ConfError, fmt_value, full_entry, is_table, parse_va
                     defaults_of, quote, load_ports, dec, follow_subnet)
 from .check import validate
 
-VERSION = "1.2.1"
+VERSION = "1.2.0"
 
 
 class CliError(Exception):

@@ -79,7 +79,7 @@ case "$ACTION" in
     PKG=$(python3 "$HERE/outils/fabriquer-apk.py" "$KEY" "$DEPOT/$ARCH" "$REV")
     echo "==> Paquet : $PKG"
     APK=$(apk_static "$W")
-    ( cd "$DEPOT/$ARCH" && "$APK" index --no-warnings --allow-untrusted -d "TL-RouterOS" \
+    ( cd "$DEPOT/$ARCH" && "$APK" index --no-warnings --allow-untrusted --rewrite-arch "$ARCH" -d "TL-RouterOS" \
         -o "$W/APKINDEX.tar.gz" ./*.apk )
     signer_index "$W/APKINDEX.tar.gz" "$DEPOT/$ARCH/APKINDEX.tar.gz"
     cp "$KEY.pub" "$DEPOT/"

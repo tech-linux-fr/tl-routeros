@@ -130,7 +130,13 @@ rm -f "$REPO"/tlrouter-[0-9]*.apk
 if [ -n "${TLR_APK:-}" ]; then cp "$TLR_APK" "$REPO/"      # le meme paquet que le depot en ligne
 else python3 "$HERE/outils/fabriquer-apk.py" "$KEY" "$REPO" "${TLR_REV:-0}"; fi
 DESC=$(tar -xzOf "$REPO/APKINDEX.tar.gz" DESCRIPTION 2>/dev/null || echo "$BRANCH")
-( cd "$REPO" && "$APK" index --no-warnings --allow-untrusted -d "$DESC TL-RouterOS" -o "$WORK/APKINDEX.unsigned.tar.gz" ./*.apk )
+# --rewrite-arch : les paquets "noarch" sont indexes en $ARCH, comme dans les depots Alpine.
+# Sans cela, apk 3 (Alpine 3.25+) les cherche dans apks/noarch/ et ne trouve ni le socle
+# (alpine-baselayout, busybox-openrc, mdev-conf...) ni tlrouter : systeme sans /run ni comptes.
+( cd "$REPO" && "$APK" index --no-warnings --allow-untrusted --rewrite-arch "$ARCH" -d "$DESC TL-RouterOS" \
+    -o "$WORK/APKINDEX.unsigned.tar.gz" ./*.apk )
+tar -xzOf "$WORK/APKINDEX.unsigned.tar.gz" APKINDEX | grep -q '^A:noarch$' && { echo "ERREUR : index avec des paquets noarch"; exit 1; }
+ln -sfn "$ARCH" "$TREE/apks/noarch"         # par securite, pour un apk qui chercherait quand meme noarch/
 cat > "$WORK/signer.py" <<'EOF'
 # signe un index apk comme abuild-sign : un membre gzip "tar sans fin" contenant
 # .SIGN.RSA256.<cle>.pub (signature SHA-256 de l index), place devant l index
@@ -223,6 +229,17 @@ elif grep -qiE "unable to select|unsatisf|breaks|conflict|UNTRUSTED|no such pack
 else
   echo "   simulation impossible ici (droits), controle ignore :"; tail -3 "$WORK/sim.log"
 fi
+# installation reelle dans un dossier jetable (sans scripts) : --simulate n'ouvre pas les fichiers,
+# il ne voit donc pas un paquet indexe mais introuvable
+"$APK" --root "$SIM" --arch $ARCH --repositories-file /dev/null -X "$TREE/apks" --no-network --no-scripts \
+  --usermode --initdb add $(cat "$OVL/etc/apk/world") > "$WORK/inst.log" 2>&1 || true
+if grep -qiE "not found|BAD signature|UNTRUSTED" "$WORK/inst.log"; then
+  echo "ERREUR : paquets illisibles depuis le depot de l'ISO :"; grep -iE "not found|BAD|UNTRUSTED" "$WORK/inst.log" | head -20; exit 1
+fi
+for f in etc/passwd etc/fstab etc/init.d/mdev; do
+  [ -e "$SIM/$f" ] || ! grep -q Installing "$WORK/inst.log" || { echo "ERREUR : $f absent apres installation"; exit 1; }
+done
+echo "   ok : installation reelle controlee ($(grep -c Installing "$WORK/inst.log") paquets)"
 for p in alpine-base alpine-baselayout openrc tlrouter; do
   grep -q "Installing $p " "$WORK/sim.log" || ! grep -q Installing "$WORK/sim.log" \
     || { echo "ERREUR : $p ne serait pas installe au demarrage"; exit 1; }
