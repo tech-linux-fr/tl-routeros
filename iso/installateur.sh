@@ -26,6 +26,34 @@ demander() {  # demander "question" "defaut" -> REPONSE
   [ -n "$REPONSE" ] || REPONSE="$2"
 }
 
+clavier() {  # clavier fr | be | ch | us ... : applique et garde la disposition
+  case "$1" in
+    ch) setup-keymap ch fr >/dev/null 2>&1 ;;
+    *)  setup-keymap "$1" "$1" >/dev/null 2>&1 ;;
+  esac || echo "(disposition $1 indisponible, clavier inchange)"
+}
+
+echec() {  # une etape a echoue : on le dit, avec de quoi comprendre, au lieu de finir sur login
+  set +e
+  echo
+  echo "!! L'installation a echoue (ligne $1). Le disque n'est pas utilisable en l'etat."
+  echo "--- diagnostic ---"
+  echo "noyau $(uname -r) ; modules : $(ls /lib/modules 2>/dev/null | tr '\n' ' ')"
+  grep -E ' (vfat|msdos)$' /proc/filesystems || echo "vfat non charge"
+  lsmod 2>/dev/null | grep -E '^(vfat|fat|nls_)' | awk '{print $1}' | tr '\n' ' '; echo
+  dmesg 2>/dev/null | tail -8
+  echo "------------------"
+  echo "Photo de cet ecran a envoyer, puis Entree pour revenir au menu."
+  read -r _
+  exec "$0"
+}
+
+# --------------------------------------------------------------- clavier
+clavier fr
+titre
+echo "Clavier : fr (AZERTY). Autres : be, ch, us, gb, de, es, it."
+demander "Clavier" "fr"; [ "$REPONSE" = fr ] || clavier "$REPONSE"
+
 # --------------------------------------------------------------- choix de depart
 titre
 echo "  1) Installer TL-RouterOS sur un disque"
@@ -96,6 +124,11 @@ demander "Taper EFFACER pour continuer" ""
 
 # --------------------------------------------------------------- partition et copie
 set -e
+trap 'echec $LINENO' EXIT
+# FAT32 : le noyau charge vfat et ses jeux de caracteres a la demande ; setup-bootable
+# monte sans preciser le type, ce qui echoue ("Invalid argument") si vfat n'est pas charge
+modprobe -a vfat nls_cp437 nls_iso8859_1 nls_utf8 2>/dev/null || true
+grep -qw vfat /proc/filesystems || { echo "Le noyau ne sait pas lire le FAT32 (module vfat absent)."; exit 1; }
 echo "==> Partition de $TAILLE_MO Mo sur $DISK"
 for p in $(ls ${DISK}* 2>/dev/null | grep -v "^$DISK$"); do umount "$p" 2>/dev/null || true; done
 dd if=/dev/zero of="$DISK" bs=1M count=4 2>/dev/null
@@ -106,7 +139,7 @@ sleep 2
 case "$DISK" in *nvme*|*mmcblk*) PART=${DISK}p1 ;; *) PART=${DISK}1 ;; esac
 mkfs.vfat -F 32 -n "$LABEL" "$PART" >/dev/null
 echo "==> Copie du systeme"
-setup-bootable -v "$MEDIA" "$PART" >/dev/null
+setup-bootable -v "$MEDIA" "$PART" >/tmp/tlr-bootable.log 2>&1 || { tail -15 /tmp/tlr-bootable.log; exit 1; }
 mkdir -p /media/$LABEL
 mount -t vfat "$PART" /media/$LABEL
 rm -f /media/$LABEL/*.apkovl.tar.gz
@@ -184,6 +217,7 @@ rc-update del tlrouter-installateur default >/dev/null 2>&1 || true
 lbu package /media/$LABEL/ >/dev/null
 sync
 umount /media/$LABEL
+trap - EXIT
 set +e
 
 titre
