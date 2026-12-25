@@ -115,20 +115,9 @@ Le routeur est un vrai paquet Alpine `tlrouter`, signé, servi sur **https://rep
 | `/tlrouteros/tlrouter-depot.rsa.pub` | clé publique du dépôt |
 | `/tlrouteros/installer.sh` | installation sur une Alpine existante |
 
-**Tout est publié par srv-depot**, le serveur de construction TECH-LINUX : personne ne construit ni ne publie à la main. Il suit la branche `main` de ce dépôt et, dès que `VERSION` change dans `tlrouter/cli.py`, sa recette `outils/publier-depot.sh` construit le paquet et l'ISO, les signe, met à jour le dépôt apk, puis publie la **Release GitHub** (ISO, paquet, clé publique, empreintes SHA-256). Les clés de signature restent sur srv-depot, elles ne sont jamais dans ce dépôt.
+Les versions sont construites, signées et publiées par srv-depot, le serveur de construction TECH-LINUX : paquet et dépôt apk, ISO, et **Release GitHub** (ISO, paquet, clé publique, empreintes SHA-256). Rien n'est construit à la main, et les clés de signature ne sont jamais dans ce dépôt.
 
-```bash
-construction ajouter tlrouteros    # tech-linux-fr/tl-routeros, branche main,
-                                   # recette outils/publier-depot.sh, https://repo.tech-linux.fr/tlrouteros
-construction lancer tlrouteros
-construction sauvegarder tlrouteros
-```
-
-Chaque nouvelle `VERSION` doit avoir sa section `## X.Y.Z` dans `CHANGELOG.md` : elle sert de notes de la Release GitHub.
-
-Ce que srv-depot fait en plus après une publication (site web, notifications...) ne fait pas partie du projet : la recette appelle simplement `/etc/construction/tlrouteros.d/apres-publication` s'il existe.
-
-**À la main**, ailleurs : `bash outils/depot-apk.sh publier cles depot 0`, puis servir `depot/` en HTTPS.
+Pour publier une version : changer `VERSION` dans `tlrouter/cli.py`, ajouter sa section `## X.Y.Z` en tête de `CHANGELOG.md` (elle sert de notes de Release), pousser sur `main`.
 
 L'ISO contient le même paquet et la même clé : un routeur installé se met à jour avec `execute update now`.
 

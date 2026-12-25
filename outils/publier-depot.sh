@@ -52,7 +52,7 @@ release() {
   rm -rf "$R"
 }
 
-# crochet propre a srv-depot (site web, etc.) : hors du projet, son echec ne bloque rien
+# crochet facultatif du serveur de construction : hors du projet, son echec ne bloque rien
 crochet() {
   local H="${CROCHET:-/etc/construction/tlrouteros.d/apres-publication}"
   [ -x "$H" ] || return 0
