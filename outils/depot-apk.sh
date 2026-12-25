@@ -9,13 +9,13 @@
 #         fabrique tlrouter-<version>-r<revision>.apk, le range dans le depot,
 #         regenere APKINDEX.tar.gz et le signe
 #
-#  Structure produite (a servir telle quelle en HTTPS, ex. deb.tech-linux.fr/tlrouteros) :
+#  Structure produite (a servir telle quelle en HTTPS, ex. repo.tech-linux.fr/tlrouteros) :
 #     <depot>/x86_64/tlrouter-X.Y.Z-rN.apk
 #     <depot>/x86_64/APKINDEX.tar.gz          index signe
 #     <depot>/tlrouter-depot.rsa.pub          cle publique (-> /etc/apk/keys/)
 #     <depot>/installer.sh                    installation sur une Alpine existante
 #
-#  Sur le routeur :  echo https://deb.tech-linux.fr/tlrouteros >> /etc/apk/repositories
+#  Sur le routeur :  echo https://repo.tech-linux.fr/tlrouteros >> /etc/apk/repositories
 #                    apk add tlrouter   (puis "execute update now" pour les mises a jour)
 #  Necessite : python3, openssl, curl, tar.
 # =============================================================================
@@ -84,7 +84,7 @@ case "$ACTION" in
     signer_index "$W/APKINDEX.tar.gz" "$DEPOT/$ARCH/APKINDEX.tar.gz"
     cp "$KEY.pub" "$DEPOT/"
     # installer.sh pointe vers l'adresse publique du depot (DEPOT_URL)
-    sed "s|^TLR_DEPOT=.*|TLR_DEPOT=\"\${TLR_DEPOT:-${DEPOT_URL:-https://deb.tech-linux.fr/tlrouteros}}\"|" \
+    sed "s|^TLR_DEPOT=.*|TLR_DEPOT=\"\${TLR_DEPOT:-${DEPOT_URL:-https://repo.tech-linux.fr/tlrouteros}}\"|" \
       "$HERE/outils/installer-sur-alpine.sh" > "$DEPOT/installer.sh"
     echo "==> Depot pret : $DEPOT ($(ls "$DEPOT/$ARCH"/*.apk | wc -l) paquet(s))"
     echo "   sur srv-depot c'est publie tout seul ; sinon : rsync -a $DEPOT/ serveur:/chemin/servi/tlrouteros/"

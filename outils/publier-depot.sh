@@ -5,7 +5,7 @@
 #  Lancee par "construction lancer tlrouteros" (toutes les 10 minutes) avec :
 #     DEPOT     clone git du projet          CLES   cles du projet (A SAUVEGARDER)
 #     CACHE     ISO Alpine telechargee       WWW    dossier publie -> /srv/depot/tlrouteros
-#     DEPOT_URL adresse publique (https://deb.tech-linux.fr/tlrouteros)
+#     DEPOT_URL adresse publique (https://repo.tech-linux.fr/tlrouteros)
 #
 #  Ne fait rien tant que VERSION (tlrouter/cli.py) n'a pas change. Sinon :
 #     WWW/x86_64/tlrouter-<version>-r0.apk + APKINDEX.tar.gz signe   (mises a jour des routeurs)
@@ -21,7 +21,7 @@
 # =============================================================================
 set -euo pipefail
 : "${DEPOT:?}" "${CLES:?}" "${CACHE:?}" "${WWW:?}"
-DEPOT_URL="${DEPOT_URL:-https://deb.tech-linux.fr/tlrouteros}"
+DEPOT_URL="${DEPOT_URL:-https://repo.tech-linux.fr/tlrouteros}"
 VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$DEPOT/tlrouter/cli.py")
 [ -n "$VERSION" ] || { echo "VERSION introuvable dans tlrouter/cli.py"; exit 1; }
 ISO="TL-RouterOS-$VERSION-x86_64.iso"

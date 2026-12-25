@@ -19,7 +19,7 @@
 #   5. refait le menu de demarrage (ecran ou console serie 115200)
 #
 #  Variables : ALPINE_BRANCH=v3.22  MIRROR=https://dl-cdn.alpinelinux.org/alpine
-#              TLR_DEPOT=https://deb.tech-linux.fr/tlrouteros  TLR_REV=0 (revision du paquet)
+#              TLR_DEPOT=https://repo.tech-linux.fr/tlrouteros  TLR_REV=0 (revision du paquet)
 #              TLR_APK=<paquet tlrouter deja fabrique>  SORTIE=<dossier de l'ISO>  CLES=  CACHE=
 #  Resultat : TL-RouterOS-<version>-x86_64.iso (Rufus en mode DD, Etcher, Ventoy, dd)
 # =============================================================================
@@ -162,7 +162,7 @@ cp -r "$HERE/iso/overlay/." "$OVL/"
 chmod 755 "$OVL"/etc/init.d/*
 echo "tl-router" > "$OVL/etc/hostname"
 # depots : TL-RouterOS en ligne puis Alpine (le depot de la cle/du disque est ajoute par l'installateur)
-printf '%s\n' "${TLR_DEPOT:-https://deb.tech-linux.fr/tlrouteros}" "$MIRROR/$BRANCH/main" "$MIRROR/$BRANCH/community" \
+printf '%s\n' "${TLR_DEPOT:-https://repo.tech-linux.fr/tlrouteros}" "$MIRROR/$BRANCH/main" "$MIRROR/$BRANCH/community" \
   > "$OVL/etc/apk/repositories"
 # shellcheck disable=SC2086
 { cat "$WORK/monde"; echo tlrouter; } > "$OVL/etc/apk/world"

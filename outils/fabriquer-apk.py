@@ -43,6 +43,11 @@ exit 0
 
 POST_UPGRADE = """#!/bin/sh
 # TL-RouterOS : relancer le moteur apres une mise a jour
+# depot deplace de deb.tech-linux.fr vers repo.tech-linux.fr (1.2.0) : l'ancienne adresse reste servie
+if grep -q '^https://deb.tech-linux.fr/tlrouteros' /etc/apk/repositories 2>/dev/null; then
+  sed -i 's|^https://deb.tech-linux.fr/tlrouteros|https://repo.tech-linux.fr/tlrouteros|' /etc/apk/repositories
+  command -v lbu >/dev/null 2>&1 && lbu commit -d >/dev/null 2>&1
+fi
 for s in tlrouter-guard tlrouter-web; do
   rc-service -q $s status >/dev/null 2>&1 && rc-service -q $s restart >/dev/null 2>&1
 done

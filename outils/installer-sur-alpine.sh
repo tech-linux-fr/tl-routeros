@@ -3,7 +3,7 @@
 #  TL-RouterOS - installation sur une Alpine Linux deja installee
 #
 #  Depuis le depot (recommande : mises a jour par "execute update now") :
-#     wget -qO- https://deb.tech-linux.fr/tlrouteros/installer.sh | sh
+#     wget -qO- https://repo.tech-linux.fr/tlrouteros/installer.sh | sh
 #     (ou TLR_DEPOT=https://mon-serveur/tlrouteros sh installer.sh)
 #
 #  Depuis les sources du projet (sans depot) :
@@ -12,7 +12,7 @@
 #  Options : TLR_MODULES="wireguard ipsec"  TLR_HOSTNAME=routeur01
 # =============================================================================
 set -eu
-TLR_DEPOT="${TLR_DEPOT:-https://deb.tech-linux.fr/tlrouteros}"
+TLR_DEPOT="${TLR_DEPOT:-https://repo.tech-linux.fr/tlrouteros}"
 MODE=depot
 [ "${1:-}" = "--sources" ] && MODE=sources
 

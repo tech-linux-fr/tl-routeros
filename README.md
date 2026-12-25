@@ -99,14 +99,14 @@ Au démarrage de l'ISO, l'installateur demande le nom, le port WAN, le port LAN 
 ### Sur une Alpine déjà installée
 
 ```bash
-wget -qO- https://deb.tech-linux.fr/tlrouteros/installer.sh | sh   # depuis le dépôt
+wget -qO- https://repo.tech-linux.fr/tlrouteros/installer.sh | sh   # depuis le dépôt
 sh outils/installer-sur-alpine.sh --sources                         # ou depuis les sources
 reboot
 ```
 
 ## Dépôt de paquets (apk)
 
-Le routeur est un vrai paquet Alpine `tlrouter`, signé, servi sur **https://deb.tech-linux.fr/tlrouteros** à côté de TL-SwitchOS :
+Le routeur est un vrai paquet Alpine `tlrouter`, signé, servi sur **https://repo.tech-linux.fr/tlrouteros** à côté de TL-SwitchOS :
 
 | Adresse | Contenu |
 |---|---|
@@ -119,7 +119,7 @@ Le routeur est un vrai paquet Alpine `tlrouter`, signé, servi sur **https://deb
 
 ```bash
 construction ajouter tlrouteros    # tech-linux-fr/tl-routeros, branche main,
-                                   # recette outils/publier-depot.sh, https://deb.tech-linux.fr/tlrouteros
+                                   # recette outils/publier-depot.sh, https://repo.tech-linux.fr/tlrouteros
 construction lancer tlrouteros
 construction sauvegarder tlrouteros
 ```

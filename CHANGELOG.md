@@ -16,6 +16,7 @@ VPN durcis, nouvelle interface web, LAN d'usine en 10.20.0.1.
 - **Config d'usine** : LAN `10.20.0.1/24`, DHCP `.100` à `.200`, WAN en DHCP. Changer le réseau d'une interface déplace la plage DHCP avec elle.
 - **Interface web** façon pare-feu du marché : menu à sections dépliables avec recherche, pages à onglets, tableau de bord en widgets (ressources, sécurité, VPN, façade des ports, débit WAN), surveillance des VPN, journaux, console CLI en bas de page.
 - Nouveau logo.
+- **Dépôt** : nouvelle adresse https://repo.tech-linux.fr/tlrouteros. Les routeurs déjà installés la prennent d'eux-mêmes à la mise à jour, et l'ancienne adresse reste servie pendant la transition.
 - Le site web n'est plus dans le dépôt : srv-depot le génère de son côté.
 - `tests/vpn-lab.sh` : OpenVPN et IPsec testés de bout en bout.
 
