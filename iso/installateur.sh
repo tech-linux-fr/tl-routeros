@@ -63,7 +63,7 @@ echo
 demander "Choix" "1"
 case "$REPONSE" in
   2) /usr/bin/tlrouter boot; echo; echo "Mode essai : connexion admin / admin."; exit 0 ;;
-  3) exit 0 ;;
+  3) echo "Console de depannage (root). exit pour terminer le demarrage."; /bin/sh -l; exit 0 ;;
 esac
 
 # --------------------------------------------------------------- ports

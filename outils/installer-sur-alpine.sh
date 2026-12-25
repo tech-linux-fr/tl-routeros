@@ -34,7 +34,7 @@ if [ "$MODE" = depot ]; then
 else
   SRC=$(cd "$(dirname "$0")/.." && pwd)
   apk update -q || true
-  apk add -q --no-progress python3 nftables dnsmasq iproute2 iproute2-tc iproute2-ss chrony openssh-server \
+  apk add -q --no-progress doas python3 nftables dnsmasq iproute2 iproute2-tc iproute2-ss chrony openssh-server \
     conntrack-tools tcpdump ethtool openssl kmod busybox-extras
   mkdir -p /usr/lib/tlrouter
   rm -rf /usr/lib/tlrouter/tlrouter

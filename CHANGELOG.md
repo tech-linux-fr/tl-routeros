@@ -19,6 +19,7 @@ VPN durcis, nouvelle interface web, LAN d'usine en 10.20.0.1.
 - **Dépôt** : nouvelle adresse https://repo.tech-linux.fr/tlrouteros (l'ancienne reste servie pendant la transition).
 - **ISO compatible Alpine 3.25 (apk 3)** : les paquets sans architecture sont indexés en x86_64, comme dans les dépôts Alpine (sinon le socle ne s'installait pas au démarrage) ; la construction vérifie une vraie installation du système avant de publier l'ISO.
 - **Installateur** : clavier français (AZERTY) par défaut, autre disposition au choix, conservée après l'installation ; correctif de la copie sur le disque (« mount: Invalid argument », module FAT32 non chargé) ; en cas d'échec, diagnostic à l'écran au lieu de retomber sur la connexion.
+- **Comptes** : la CLI des administrateurs (console et SSH) tourne en root par une règle doas limitée à `tlrouter cli` (elle ne pouvait rien appliquer) ; le compte root est verrouillé, le dépannage passe par la « Console Alpine » de l'ISO.
 - `tests/vpn-lab.sh` : OpenVPN et IPsec testés de bout en bout.
 
 ## 1.1.0

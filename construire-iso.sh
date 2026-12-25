@@ -41,7 +41,7 @@ mkdir -p "$CACHE" "$CLES"
 # "?" = facultatif selon la version d'Alpine (gestionnaire de /dev : mdev)
 BASE="alpine-base alpine-baselayout ?alpine-baselayout-data alpine-conf alpine-release openrc busybox busybox-openrc
       ?busybox-suid ?busybox-binsh ?mdev-openrc ?mdev-conf ?busybox-mdev-openrc musl-utils apk-tools"
-CORE="python3 nftables dnsmasq iproute2 iproute2-tc iproute2-ss chrony openssh-server
+CORE="doas python3 nftables dnsmasq iproute2 iproute2-tc iproute2-ss chrony openssh-server
       conntrack-tools tcpdump ethtool openssl kmod busybox-extras logrotate ca-certificates-bundle"
 INSTALL="sfdisk dosfstools syslinux mtools blkid ?kbd-bkeymaps"
 MODS="wireguard-tools openvpn easy-rsa strongswan ppp-pppoe net-snmp frr keepalived"

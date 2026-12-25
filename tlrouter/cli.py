@@ -619,7 +619,7 @@ def banner(c):
 
 
 def interactive(user=None, profile=None):
-    user = user or os.environ.get("USER") or "admin"
+    user = user or os.environ.get("DOAS_USER") or os.environ.get("USER") or "admin"
     if profile is None:
         a = txn.running().get("system admin", user)
         profile = a["accprofile"] if a else ("super_admin" if os.geteuid() == 0 else "read_only")

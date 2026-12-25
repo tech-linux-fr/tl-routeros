@@ -732,7 +732,7 @@ def apply_system(c):
             "ClientAliveCountMax 4\nMaxAuthTries 4\nLoginGraceTime 30\nMaxStartups 10:30:60\n"
             "AllowTcpForwarding no\nAllowAgentForwarding no\nX11Forwarding no\nPermitTunnel no\n"
             "Subsystem sftp internal-sftp\n"
-            "Match Group tlradmin\n    ForceCommand /usr/bin/tlrouter cli\n" % g["admin-ssh-port"])
+            "Match Group tlradmin\n    ForceCommand /usr/bin/tlrsh\n" % g["admin-ssh-port"])
     changed = write_file("/etc/ssh/sshd_config.d/tlrouter.conf", sshd)
     main = rp("/etc/ssh/sshd_config")
     if not DRY["on"] and os.path.exists(main):
@@ -799,12 +799,18 @@ def apply_admins(c):
         if a["password"]:
             subprocess.run(["chpasswd", "-e"], input="%s:%s\n" % (name, a["password"]), text=True, capture_output=True)
         home = os.path.expanduser("~" + name)
+        if home.startswith("/home/") and not os.path.isdir(home):   # /home n'est pas garde en diskless
+            os.makedirs(home, mode=0o700)
+            shutil.chown(home, name)
         if a["ssh-public-key1"]:
             os.makedirs(home + "/.ssh", exist_ok=True)
             write_file(home + "/.ssh/authorized_keys", a["ssh-public-key1"] + "\n", 0o600)
             shutil.chown(home + "/.ssh/authorized_keys", name)
     for name in existing - set(c.keys("system admin")):
         subprocess.run(["deluser", "--remove-home", name], capture_output=True)
+    # root n'ouvre aucune session (console, ssh) : on administre avec les comptes admin.
+    # Depannage : demarrer sur l'ISO, menu "Console Alpine".
+    subprocess.run(["passwd", "-l", "root"], capture_output=True)
 
 
 def apply_shaper(c):
