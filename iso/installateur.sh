@@ -43,9 +43,18 @@ echec() {  # une etape a echoue : on le dit, avec de quoi comprendre, au lieu de
   lsmod 2>/dev/null | grep -E '^(vfat|fat|nls_)' | awk '{print $1}' | tr '\n' ' '; echo
   dmesg 2>/dev/null | tail -8
   echo "------------------"
-  echo "Photo de cet ecran a envoyer, puis Entree pour revenir au menu."
-  read -r _
-  exec "$0"
+  echo "Prends cet ecran en photo, puis :"
+  echo "  1) Recommencer l'installation"
+  echo "  2) Console Alpine (depannage, exit pour revenir ici)"
+  echo "  3) Redemarrer"
+  while :; do
+    demander "Choix" "1"
+    case "$REPONSE" in
+      1) exec "$0" ;;
+      2) echo "Console de depannage (root). exit pour revenir au choix."; /bin/sh -l ;;
+      3) reboot; sleep 30 ;;
+    esac
+  done
 }
 
 # --------------------------------------------------------------- clavier
