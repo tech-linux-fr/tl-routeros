@@ -53,7 +53,7 @@ const ICONS = {
   chev: "M9 6l6 6-6 6", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3",
   sun: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M1 12h2M21 12h2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
   moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
-  menu: "M3 6h18M3 12h18M3 18h18", x: "M6 6l12 12M18 6L6 18", ok: "M20 6L9 17l-5-5",
+  menu: "M3 6h18M3 12h18M3 18h18", plus: "M12 5v14M5 12h14", x: "M6 6l12 12M18 6L6 18", ok: "M20 6L9 17l-5-5",
   warn: "M12 3l10 18H2zM12 10v4M12 18h.01", up: "M12 19V5M5 12l7-7 7 7", down: "M12 5v14M19 12l-7 7-7-7",
 };
 function icon(n) { return s("svg", { class: "i", viewBox: "0 0 24 24" }, s("path", { d: ICONS[n] || "" })); }
@@ -241,6 +241,198 @@ const SHOWIF = {
   "vpn ipsec phase1-interface": { "remote-gw": ["type", ["static"]], psksecret: ["authmethod", ["psk"]], "ipv4-start-ip": ["type", ["dynamic"]], "ipv4-end-ip": ["type", ["dynamic"]], "dns-server1": ["type", ["dynamic"]], groups: ["authmethod", ["eap"]] },
 };
 
+/* ---------- libelles et presentation (facon FortiGate) ---------- */
+/* libelle d'un champ : par table ("table.champ") puis commun ; sinon le nom CLI mis en forme */
+const LBL = {
+  name: "Nom", alias: "Alias", type: "Type", role: "Rôle", status: "État", mode: "Adressage", ip: "Adresse IP / masque",
+  secondaryip: "Adresses IP secondaires", allowaccess: "Accès administratif", mtu: "MTU", macaddr: "Adresse MAC",
+  description: "Description", comment: "Commentaire", comments: "Commentaires", interface: "Interface", vlanid: "ID de VLAN",
+  member: "Membres", "lacp-mode": "Mode LACP", "lacp-speed": "Vitesse LACP", algorithm: "Répartition", stp: "Spanning tree",
+  defaultgw: "Récupérer la passerelle par défaut", distance: "Distance administrative", "dns-server-override": "Utiliser les DNS reçus",
+  username: "Identifiant", password: "Mot de passe", "dhcp-relay-service": "Relais DHCP", "dhcp-relay-ip": "Serveurs DHCP",
+  "security-mode": "Portail captif", "security-groups": "Groupes autorisés", "security-exempt": "Exemptions", "security-timeout": "Durée de session (s)",
+  "monitor-bandwidth": "Surveiller le débit", "start-ip": "IP de début", "end-ip": "IP de fin", netmask: "Masque",
+  "default-gateway": "Passerelle par défaut", "dns-service": "Serveur DNS", "dns-server1": "DNS 1", "dns-server2": "DNS 2",
+  "ntp-service": "Serveur NTP", "ntp-server1": "NTP", domain: "Domaine", "lease-time": "Durée du bail (s)", options: "Options DHCP",
+  "reserved-address": "Réservations", srcintf: "Interface d'entrée", dstintf: "Interface de sortie", srcaddr: "Source",
+  dstaddr: "Destination", service: "Service", action: "Action", nat: "NAT", ippool: "Utiliser un pool d'IP", poolname: "Pools d'IP",
+  groups: "Groupes d'utilisateurs", logtraffic: "Journaliser le trafic", schedule: "Planning", dst: "Destination", gateway: "Passerelle",
+  device: "Interface", priority: "Priorité", blackhole: "Trou noir", subnet: "IP / masque", fqdn: "Nom de domaine (FQDN)",
+  "remote-gw": "Passerelle distante", "local-id": "Identité locale (nom DNS public)", peerid: "Identité du pair",
+  authmethod: "Authentification", psksecret: "Clé pré-partagée", proposal: "Chiffrement", dpd: "Détection de pair mort",
+  "ike-version": "Version IKE", keylife: "Durée de vie de la clé (s)", "ipv4-start-ip": "Pool clients : début",
+  "ipv4-end-ip": "Pool clients : fin", "tunnel-ip": "IP du tunnel", mobike: "MOBIKE", phase2: "Phase 2 (réseaux)",
+  "src-subnet": "Réseau local", "dst-subnet": "Réseau distant", pfs: "PFS", keylifeseconds: "Durée de vie (s)",
+  hostname: "Nom d'hôte", accprofile: "Profil", trusthost: "Hôtes de confiance", passwd: "Mot de passe", email: "E-mail",
+  server: "Serveur", "listen-port": "Port d'écoute", port: "Port", proto: "Protocole", protocol: "Protocole",
+  "tcp-portrange": "Ports TCP", "udp-portrange": "Ports UDP", extintf: "Interface externe", extip: "IP externe",
+  mappedip: "IP interne", extport: "Port externe", mappedport: "Port interne", portforward: "Redirection de port",
+  startip: "IP de début", endip: "IP de fin", "egress-kbps": "Débit sortant (kb/s)", "ingress-kbps": "Débit entrant (kb/s)",
+  url: "URL", country: "Pays", direction: "Sens", vrid: "ID VRRP", vrip: "IP virtuelle", "tunnel-network": "Réseau du tunnel",
+  auth: "Authentification", intrazone: "Trafic dans la zone", timezone: "Fuseau horaire", admintimeout: "Déconnexion après (min)",
+  "admin-sport": "Port HTTPS d'administration", "admin-ssh-port": "Port SSH", "rollback-timeout": "Retour arrière auto (s)",
+  "policyid": "ID", id: "ID", "seq-num": "N°", "allowed-ips": "IP autorisées", "public-key": "Clé publique", "private-key": "Clé privée",
+  endpoint: "Point d'accès", "ddns-server": "Fournisseur", "ddns-domain": "Domaine", "monitor-interface": "Interface surveillée",
+  "input-device": "Interface d'entrée", "output-device": "Interface de sortie", src: "Source", srcintf_: "",
+  "vpn ipsec phase1-interface.type": "Type de VPN", "vpn ipsec phase1-interface.interface": "Interface WAN",
+  "system dhcp server.interface": "Interface", "firewall policy.name": "Nom", "system interface.type": "Type d'interface",
+  "system interface.mode": "Mode d'adressage",
+};
+/* valeurs affichees : par "table.champ", puis par champ, puis communes */
+const VAL = {
+  "system interface.type": { physical: "Physique", vlan: "VLAN", aggregate: "Agrégat (LACP)", switch: "Pont logiciel", loopback: "Boucle", tunnel: "Tunnel" },
+  "system interface.mode": { static: "Manuel", dhcp: "DHCP", pppoe: "PPPoE" },
+  "system interface.status": { up: "Activée", down: "Désactivée" },
+  role: { lan: "LAN", wan: "WAN", dmz: "DMZ", undefined: "Non défini" },
+  "vpn ipsec phase1-interface.type": { static: "Site à site", dynamic: "Accès distant (nomades)" },
+  authmethod: { psk: "Clé pré-partagée", signature: "Certificat", eap: "Identifiant et mot de passe (EAP)" },
+  action: { accept: "Accepter", deny: "Refuser" },
+  logtraffic: { disable: "Non", all: "Tout le trafic" },
+  "dns-service": { default: "Le routeur", specify: "Spécifier", local: "DNS du routeur" },
+  "ntp-service": { local: "Le routeur", specify: "Spécifier", default: "Celui du routeur" },
+  "firewall address.type": { ipmask: "Sous-réseau", iprange: "Plage d'IP", fqdn: "Nom de domaine", mac: "Adresse MAC" },
+  dpd: { "on-idle": "Si inactif", "on-demand": "À la demande", disable: "Désactivée" },
+  "ike-version": { "2": "IKEv2", "1": "IKEv1" },
+  intrazone: { deny: "Bloqué", allow: "Autorisé" },
+  "security-mode": { none: "Aucun", "captive-portal": "Portail captif" },
+  "user local.type": { password: "Mot de passe local", radius: "RADIUS", ldap: "LDAP" },
+  "lacp-mode": { active: "Actif", passive: "Passif", static: "Statique" },
+};
+/* sections des formulaires ; les champs non cites vont dans "Options avancees" */
+const LAYOUT = {
+  "system interface": [
+    ["", ["alias", "role", "type", "status"]],
+    ["VLAN", ["interface", "vlanid"]],
+    ["Membres", ["member", "lacp-mode", "lacp-speed", "algorithm", "stp"]],
+    ["Adressage", ["mode", "ip", "username", "password", "defaultgw", "distance", "dns-server-override", "secondaryip"]],
+    ["Accès administratif", ["allowaccess"]],
+    ["", ["description"]],
+  ],
+  "firewall policy": [
+    ["", ["name", "status"]],
+    ["Trafic", ["srcintf", "dstintf", "srcaddr", "dstaddr", "service", "schedule"]],
+    ["Action", ["action", "nat", "ippool", "poolname"]],
+    ["Journalisation", ["logtraffic"]],
+    ["", ["comments"]],
+  ],
+  "vpn ipsec phase1-interface": [
+    ["Réseau", ["type", "interface", "remote-gw"]],
+    ["Authentification", ["authmethod", "psksecret", "local-id", "groups"]],
+    ["Clients nomades", ["ipv4-start-ip", "ipv4-end-ip", "dns-server1"]],
+  ],
+  "system dhcp server": [
+    ["", ["interface", "status"]],
+    ["Plage d'adresses", ["start-ip", "end-ip", "netmask", "default-gateway"]],
+    ["Options", ["dns-service", "dns-server1", "dns-server2", "domain", "lease-time"]],
+  ],
+  "router static": [["", ["dst", "gateway", "device", "distance", "status", "comment"]]],
+  "firewall address": [["", ["type", "subnet", "start-ip", "end-ip", "fqdn", "macaddr", "comment"]]],
+  "user local": [["", ["type", "passwd", "server", "status", "email"]]],
+};
+/* aides affichees sous les champs : remplacent celles du schema ("" = aucune) */
+const HINT = {
+  alias: "", mode: "", ip: "Ex. 192.168.1.1/24", "system interface.type": "", description: "", name: "", status: "",
+  secondaryip: "Ex. 10.0.1.1/24, séparées par des espaces.", allowaccess: "Services du routeur joignables depuis cette interface.",
+  "start-ip": "", "end-ip": "", "remote-gw": "IP publique ou nom DNS du routeur d'en face.", "vpn ipsec phase1-interface.type": "",
+  "vpn ipsec phase1-interface.interface": "", authmethod: "", psksecret: "20 caractères minimum, la même des deux côtés.",
+  srcintf: "", dstintf: "", srcaddr: "", dstaddr: "", service: "", action: "", nat: "Les adresses sources sont remplacées par celle de l'interface de sortie.",
+  dst: "Ex. 192.168.50.0/24 (0.0.0.0/0 = route par défaut).", gateway: "", device: "", comment: "", comments: "",
+};
+/* champs geres ailleurs (ex. relais DHCP dans le panneau DHCP de l'interface) */
+const HIDE = { "system interface": ["dhcp-relay-service", "dhcp-relay-ip"] };
+
+function prettyKey(k) { const s = k.replace(/-/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); }
+function fieldLabel(path, k) { return LBL[path + "." + k] || LBL[k] || prettyKey(k); }
+function fieldHint(path, k, f) {
+  for (const key of [path + "." + k, k]) if (key in HINT) return HINT[key];
+  return f.help || "";
+}
+function valLabel(path, k, v) {
+  const t = VAL[path + "." + k] || VAL[k];
+  return t && v in t ? t[v] : v;
+}
+/* nom d'une interface avec son alias : "port1 (WAN)" */
+function ifLabel(n) {
+  const e = (CFG["system interface"] || {})[n];
+  return e && e.alias ? n + " (" + e.alias + ")" : n;
+}
+function refLabel(f, n) { return [f.target, ...(f.extra || [])].includes("system interface") ? ifLabel(n) : n; }
+
+/* adresses IPv4 */
+function ip2n(ip) { const p = String(ip).split(".").map(Number); return p.length === 4 && p.every((x) => x >= 0 && x <= 255) ? ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3] : null; }
+function n2ip(n) { return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); }
+function netOf(cidr) {
+  const [ip, len] = String(cidr || "").split("/"); const n = ip2n(ip), l = parseInt(len, 10);
+  if (n === null || !(l >= 0 && l <= 32)) return "";
+  const m = l ? (~0 << (32 - l)) >>> 0 : 0;
+  return n2ip((n & m) >>> 0) + "/" + l;
+}
+/* plage DHCP proposee : .100 a .200 sur un /24, sinon le milieu du reseau */
+function dhcpRange(cidr) {
+  const [ip, len] = String(cidr || "").split("/"); const n = ip2n(ip), l = parseInt(len, 10);
+  if (n === null || !(l >= 8 && l <= 30)) return null;
+  const m = (~0 << (32 - l)) >>> 0, net = (n & m) >>> 0, size = 2 ** (32 - l);
+  if (l <= 24) return [n2ip(((n & 0xffffff00) >>> 0) + 100), n2ip(((n & 0xffffff00) >>> 0) + 200)];
+  return [n2ip(net + Math.max(1, Math.floor(size / 3))), n2ip(net + size - 2)];
+}
+function lanIfaces() {
+  return Object.entries(CFG["system interface"] || {}).filter(([, e]) => e.role !== "wan" && (e.mode || "static") === "static" && e.ip && e.ip !== "0.0.0.0/0").map(([k]) => k);
+}
+function wanIfaces() { return Object.entries(CFG["system interface"] || {}).filter(([, e]) => e.role === "wan").map(([k]) => k); }
+
+/* liste a choix multiples facon FortiGate : elements choisis en etiquettes, recherche pour en ajouter */
+function picker(id, options, selected, onchange) {
+  let sel = [...(selected || [])];
+  const box = h("div", { class: "picker", id });
+  const tags = h("div", { class: "tags" });
+  const search = h("input", { class: "pk-in", placeholder: "+ Ajouter…", spellcheck: "false" });
+  const list = h("div", { class: "pk-list hidden" });
+  const lab = (v) => (options.find(([o]) => o === v) || [v, v])[1];
+  function draw() {
+    tags.replaceChildren(...sel.map((v) => h("span", { class: "tag" }, lab(v),
+      h("button", { type: "button", "aria-label": "Retirer", onclick: () => { sel = sel.filter((x) => x !== v); draw(); onchange && onchange(); } }, "×"))));
+    if (!sel.length) tags.append(h("span", { class: "muted pk-empty" }, "Aucun"));
+  }
+  function open() {
+    const f = search.value.toLowerCase();
+    const rest = options.filter(([v, t]) => !sel.includes(v) && (!f || (v + " " + t).toLowerCase().includes(f)));
+    list.replaceChildren(...(rest.length ? rest.slice(0, 60).map(([v, t]) => h("button", { type: "button", onmousedown: (ev) => {
+      ev.preventDefault(); sel.push(v); search.value = ""; draw(); open(); onchange && onchange();
+    } }, t)) : [h("div", { class: "muted pk-none" }, "Aucun résultat")]));
+    list.classList.remove("hidden");
+  }
+  search.addEventListener("focus", open);
+  search.addEventListener("input", open);
+  search.addEventListener("blur", () => setTimeout(() => list.classList.add("hidden"), 120));
+  search.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); const b = list.querySelector("button"); if (b) b.dispatchEvent(new MouseEvent("mousedown")); }
+    if (ev.key === "Backspace" && !search.value && sel.length) { sel.pop(); draw(); onchange && onchange(); }
+  });
+  box.append(tags, h("div", { class: "pk-add" }, search, list));
+  box.getValue = () => [...sel];
+  draw();
+  return box;
+}
+
+/* interrupteur et boutons segmentes */
+function toggle(id, on, onchange) {
+  const cb = h("input", { id, type: "checkbox", class: "switch", checked: on, onchange });
+  cb.getValue = () => cb.checked ? "enable" : "disable";
+  return cb;
+}
+function segmented(id, choices, val, onchange) {
+  const box = h("div", { class: "seg", id, role: "radiogroup" });
+  let cur = val;
+  for (const [v, txt] of choices) {
+    const b = h("button", { type: "button", class: v === cur ? "on" : "", onclick: () => {
+      cur = v; for (const x of box.children) x.classList.toggle("on", x === b); if (onchange) onchange(v);
+    } }, txt);
+    box.append(b);
+  }
+  box.getValue = () => cur;
+  return box;
+}
+
 /* ---------- valeurs ---------- */
 function full(spec, e) {
   const out = {};
@@ -272,18 +464,22 @@ function names(f) {
 function fieldInput(path, name, f, val, onchange) {
   const id = "f-" + name;
   let inp;
-  if (f.type === "enum" || f.type === "bool") {
-    const ch = f.type === "bool" ? ["enable", "disable"] : f.choices;
-    inp = h("select", { id, onchange }, ch.map((c) => h("option", { value: c, selected: c === val }, c)));
+  if (f.type === "bool") return toggle(id, val === "enable", onchange);
+  if (f.type === "enum") {
+    const ch = f.choices.map((c) => [c, valLabel(path, name, c)]);
+    if (ch.length <= 4 && ch.every(([, t]) => String(t).length <= 26)) return segmented(id, ch, val, onchange);
+    inp = h("select", { id, onchange }, ch.map(([c, t]) => h("option", { value: c, selected: c === val }, t)));
   } else if (f.type === "ref") {
     const ns = names(f);
-    inp = h("select", { id, onchange }, h("option", { value: "" }, "(aucune)"), ns.map((c) => h("option", { value: c, selected: c === val }, c)));
+    inp = h("select", { id, onchange }, h("option", { value: "" }, "(aucune)"), ns.map((c) => h("option", { value: c, selected: c === val }, refLabel(f, c))));
+  } else if (f.type === "reflist" && (path === "firewall policy" || names(f).length > 8)) {
+    return picker(id, names(f).map((c) => [c, refLabel(f, c)]), val, onchange);
   } else if (f.type === "reflist" || (f.type === "list" && f.choices)) {
     const ns = f.type === "reflist" ? names(f) : f.choices;
     const box = h("div", { class: "chips", id });
     for (const c of ns) {
       const cb = h("input", { type: "checkbox", value: c, checked: (val || []).includes(c), onchange });
-      box.append(h("label", { class: "chip" }, cb, c));
+      box.append(h("label", { class: "chip" }, cb, f.type === "reflist" ? refLabel(f, c) : (name === "allowaccess" ? c.toUpperCase() : c)));
     }
     box.getValue = () => [...box.querySelectorAll("input:checked")].map((x) => x.value);
     return box;
@@ -302,6 +498,7 @@ function fieldInput(path, name, f, val, onchange) {
 function readInput(f, el) {
   if (el.getValue) return el.getValue();
   const v = el.value;
+  if (v === "" && (f.default === null || f.default === undefined || f.default === "")) return f.default;
   if (f.type === "int") return v === "" ? f.default : parseInt(v, 10);
   if (f.type === "list") return v.trim() ? v.trim().split(/\s+/) : [];
   if ((f.type === "ipmask" || f.type === "net") && v.trim() === "") return f.default;
@@ -347,6 +544,7 @@ function entryForm(path, spec, entry, opts) {
   function refresh() {
     const cur = current();
     for (const [k, [dep, allowed]] of Object.entries(cond)) if (labels[k]) labels[k].classList.toggle("hidden", !allowed.includes(cur[dep]));
+    for (const sec of wrap.querySelectorAll(":scope > fieldset.fsec:not(.keep)")) sec.classList.toggle("hidden", !sec.querySelector(":scope > label:not(.hidden)"));
     if (opts && opts.onchange) opts.onchange(cur);
   }
   function current() {
@@ -356,13 +554,32 @@ function entryForm(path, spec, entry, opts) {
   }
   const main = COLS[path] || [];
   const adv = h("details", { class: "sect" }, h("summary", {}, "Options avancées"));
-  for (const [k, f] of Object.entries(spec.fields)) {
-    if (f.kind === "table") continue;
+  const hide = HIDE[path] || [];
+  const mk = (k) => {
+    const f = spec.fields[k];
     const el = fieldInput(path, k, f, vals[k], refresh);
     inputs[k] = el;
-    const lab = h("label", {}, k, el, f.help ? h("div", { class: "hint" }, f.help) : null);
+    const hint = fieldHint(path, k, f);
+    const lab = f.type === "bool"
+      ? h("label", { class: "lrow" }, h("span", { class: "lt" }, fieldLabel(path, k), hint ? h("div", { class: "hint" }, hint) : null), el)
+      : h("label", {}, h("span", { class: "lt" }, fieldLabel(path, k)), el, hint ? h("div", { class: "hint" }, hint) : null);
     labels[k] = lab;
-    (main.length && !main.includes(k) && !cond[k] && !["name", "comment", "comments", "description"].includes(k) ? adv : wrap).append(lab);
+    return lab;
+  };
+  const lay = LAYOUT[path];
+  if (lay) {
+    const placed = new Set(hide);
+    for (const [t, ks] of lay) {
+      const sec = h("fieldset", { class: "fsec" }, t ? h("legend", {}, t) : null);
+      for (const k of ks) if (spec.fields[k] && spec.fields[k].kind !== "table") { sec.append(mk(k)); placed.add(k); }
+      if (sec.querySelector("label")) wrap.append(sec);
+    }
+    for (const [k, f] of Object.entries(spec.fields)) if (f.kind !== "table" && !placed.has(k)) adv.append(mk(k));
+  } else {
+    for (const [k, f] of Object.entries(spec.fields)) {
+      if (f.kind === "table" || hide.includes(k)) continue;
+      (main.length && !main.includes(k) && !cond[k] && !["name", "comment", "comments", "description"].includes(k) ? adv : wrap).append(mk(k));
+    }
   }
   if (adv.children.length > 1) wrap.append(adv);
   // sous-tables
@@ -372,9 +589,9 @@ function entryForm(path, spec, entry, opts) {
     subs[k] = JSON.parse(JSON.stringify(vals[k] || {}));
     const box = h("div", { class: "sect" });
     const draw = () => {
-      box.replaceChildren(h("h3", {}, k));
+      box.replaceChildren(h("h3", {}, fieldLabel(path, k)));
       const rows = Object.entries(subs[k]);
-      const t = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "nom"), Object.keys(f.fields).slice(0, 3).map((c) => h("th", {}, c)), h("th", {}))),
+      const t = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Nom"), Object.keys(f.fields).slice(0, 3).map((c) => h("th", {}, fieldLabel(path + "/" + k, c))), h("th", {}))),
         h("tbody", {}, rows.map(([kk, e]) => h("tr", {},
           h("td", {}, kk), Object.keys(f.fields).slice(0, 3).map((c) => h("td", {}, shown(f.fields[c], full(f, e)[c]))),
           h("td", {}, h("button", { class: "btn small ghost", type: "button", onclick: () => subEdit(kk) }, "Modifier"),
@@ -387,7 +604,7 @@ function entryForm(path, spec, entry, opts) {
       let nk = key;
       const keyIn = h("input", { value: key || (f.auto_id ? String(Math.max(0, ...Object.keys(subs[k]).map(Number)) + 1) : ""), disabled: !!key });
       const form = entryForm(path + "/" + k, f, key ? subs[k][key] : {});
-      area.append(h("label", {}, f.key || "nom", keyIn), form.el,
+      area.append(h("label", {}, fieldLabel(path, f.key || "name"), keyIn), form.el,
         h("div", { class: "modal-actions" },
           h("button", { class: "btn", type: "button", onclick: () => { area.remove(); } }, "Annuler"),
           h("button", { class: "btn primary", type: "button", onclick: () => {
@@ -422,29 +639,233 @@ function editEntry(path, key) {
   const before = full(spec, isTable ? (CFG[path] || {})[key] : CFG[path]);
   let keyIn = null;
   const prev = h("pre", { class: "preview" });
-  const form = entryForm(path, spec, isTable ? (CFG[path] || {})[key] : CFG[path], { onchange: () => upd() });
+  let dh = null;
+  const form = entryForm(path, spec, isTable ? (CFG[path] || {})[key] : CFG[path], { onchange: (cur) => { if (dh) dh.update(cur); upd(); } });
+  if (path === "system interface") dh = dhcpPanel(key, () => upd());
   const lines = () => {
-    const after = form.values();
+    let after = form.values();
+    if (dh) { dh.update(after); after = { ...after, ...dh.ifaceVals() }; }
     const inner = diffLines(spec, before, after, isTable ? 8 : 4);
     if (!isTable) return inner.length ? ["config " + path, ...inner, "end"] : [];
     let k = key;
     if (isNew) { k = keyIn.value.trim() || (spec.auto_id ? "0" : ""); }
     if (!k) return [];
-    if (!inner.length && !isNew) return [];
-    return ["config " + path, "    edit " + q(k), ...inner, "    next", "end"];
+    const pre = dh ? dh.pre() : [], post = dh ? dh.post(k) : [];
+    if (!inner.length && !isNew) return [...pre, ...post];
+    return [...pre, "config " + path, "    edit " + q(k), ...inner, "    next", "end", ...post];
   };
   const upd = () => { prev.textContent = lines().join("\n") || "(aucun changement)"; };
   const body = h("div");
   if (isNew) {
     keyIn = h("input", { placeholder: spec.auto_id ? "0 = prochain numéro libre" : "nom", value: spec.auto_id ? "0" : "", oninput: upd });
-    body.append(h("label", {}, spec.key, keyIn));
+    body.append(h("label", {}, h("span", { class: "lt" }, fieldLabel(path, spec.key)), keyIn));
   }
-  body.append(form.el, h("h3", { class: "sect" }, "Commandes CLI"), prev);
+  body.append(form.el);
+  if (dh) { const adv = form.el.querySelector(":scope > details.sect"); form.el.insertBefore(dh.el, adv || null); }
+  body.append(h("details", { class: "sect" }, h("summary", {}, "Commandes CLI"), prev));
   const acts = [h("button", { class: "btn", type: "button", onclick: closeDrawer }, "Fermer")];
   if (isAdmin()) acts.push(h("button", { class: "btn primary", type: "button", onclick: async () => { if (await sendCmds(lines())) closeDrawer(); } }, "Appliquer"));
-  openDrawer((isNew ? "Nouvelle entrée : " : "") + title(path) + (key ? " " + key : ""), body, acts);
+  openDrawer(isNew ? "Créer : " + title(path) : title(path) + " · " + (path === "system interface" ? ifLabel(key) : key), body, acts);
   upd();
 }
+
+/* ---------- interface : panneau DHCP (aucun / serveur / relais), comme sur un FortiGate ---------- */
+function dhcpPanel(ifname, onchange) {
+  const SP = SCH.schema["system dhcp server"];
+  const found = Object.entries(CFG["system dhcp server"] || {}).find(([, e]) => e.interface === ifname);
+  const srvId = found ? found[0] : null;
+  const before = full(SP, found ? found[1] : null);
+  const ifc = full(SCH.schema["system interface"], (CFG["system interface"] || {})[ifname]);
+  let mode = found ? "server" : ifc["dhcp-relay-service"] === "enable" ? "relay" : "none";
+  let lastIp = "";
+  const inp = (k, ph) => h("input", { value: before[k] || "", placeholder: ph || "", spellcheck: "false", oninput: onchange });
+  const F = {
+    start: inp("start-ip"), end: inp("end-ip"), gw: inp("default-gateway", "IP de l'interface"),
+    dns1: inp("dns-server1"), dns2: inp("dns-server2"), lease: h("input", { type: "number", value: before["lease-time"], min: 300, oninput: onchange }),
+    relay: h("input", { value: (ifc["dhcp-relay-ip"] || []).join(" "), placeholder: "10.0.0.5 10.0.0.6", spellcheck: "false", oninput: onchange }),
+  };
+  let dnsMode = before["dns-service"] === "specify" ? "specify" : "default";
+  const dnsBox = h("div", { class: "grid2" }, h("label", {}, h("span", { class: "lt" }, "DNS 1"), F.dns1), h("label", {}, h("span", { class: "lt" }, "DNS 2"), F.dns2));
+  const dnsSeg = segmented("f-dhcp-dns", [["default", "Le routeur"], ["specify", "Spécifier"]], dnsMode, (v) => { dnsMode = v; sync(); onchange(); });
+  const srvBox = h("div", {},
+    h("div", { class: "grid2" }, h("label", {}, h("span", { class: "lt" }, "IP de début"), F.start), h("label", {}, h("span", { class: "lt" }, "IP de fin"), F.end)),
+    h("label", {}, h("span", { class: "lt" }, "Passerelle par défaut"), F.gw),
+    h("label", {}, h("span", { class: "lt" }, "Serveur DNS donné aux clients"), dnsSeg), dnsBox,
+    h("label", {}, h("span", { class: "lt" }, "Durée du bail (secondes)"), F.lease),
+    srvId ? h("p", { class: "hint" }, "Réservations et options : menu Réseau > DHCP.") : null);
+  const relBox = h("div", {}, h("label", {}, h("span", { class: "lt" }, "Serveurs DHCP vers lesquels relayer"), F.relay,
+    h("div", { class: "hint" }, "Une ou plusieurs adresses, séparées par des espaces. Les demandes DHCP du réseau de l'interface leur sont transmises.")));
+  const seg = segmented("f-dhcp-mode", [["none", "Aucun"], ["server", "Serveur DHCP"], ["relay", "Relais DHCP"]], mode, (v) => {
+    mode = v;
+    if (v === "server" && !F.start.value && !F.end.value) { const r = dhcpRange(lastIp); if (r) { F.start.value = r[0]; F.end.value = r[1]; } }
+    sync(); onchange();
+  });
+  const note = h("p", { class: "hint hidden" }, "Le serveur et le relais DHCP demandent un adressage manuel.");
+  const el = h("fieldset", { class: "fsec keep" }, h("legend", {}, "DHCP"), seg, note, srvBox, relBox);
+  let staticMode = true;
+  function sync() {
+    srvBox.classList.toggle("hidden", !staticMode || mode !== "server");
+    relBox.classList.toggle("hidden", !staticMode || mode !== "relay");
+    dnsBox.classList.toggle("hidden", dnsMode !== "specify");
+    seg.classList.toggle("hidden", !staticMode); note.classList.toggle("hidden", staticMode);
+  }
+  const eff = () => staticMode ? mode : "none";
+  const api = {
+    el,
+    update(cur) { staticMode = (cur.mode || "static") === "static"; lastIp = cur.ip; sync(); },
+    ifaceVals() {
+      const m = eff();
+      return { "dhcp-relay-service": m === "relay" ? "enable" : "disable", "dhcp-relay-ip": m === "relay" ? F.relay.value.trim().split(/\s+/).filter(Boolean) : [] };
+    },
+    /* a passer avant les commandes de l'interface (le serveur doit disparaitre avant le relais) */
+    pre() { return srvId && eff() !== "server" ? ["config system dhcp server", "    delete " + q(srvId), "end"] : []; },
+    /* apres (le serveur a besoin de l'IP de l'interface) */
+    post(name) {
+      if (eff() !== "server" || !name) return [];
+      const after = { ...before, interface: name, "start-ip": F.start.value.trim(), "end-ip": F.end.value.trim(),
+        "default-gateway": F.gw.value.trim(), "dns-service": dnsMode,
+        "dns-server1": dnsMode === "specify" ? F.dns1.value.trim() : "", "dns-server2": dnsMode === "specify" ? F.dns2.value.trim() : "",
+        "lease-time": parseInt(F.lease.value, 10) || SP.fields["lease-time"].default };
+      const inner = diffLines(SP, srvId ? before : full(SP, null), after, 8);
+      if (srvId && !inner.length) return [];
+      return ["config system dhcp server", "    edit " + (srvId ? q(srvId) : "0"), ...inner, "    next", "end"];
+    },
+  };
+  sync();
+  return api;
+}
+
+/* ---------- assistant VPN IPsec ---------- */
+function randomKey(n) {
+  const a = new Uint8Array(n); crypto.getRandomValues(a);
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  return [...a].map((x) => abc[x % abc.length]).join("");
+}
+function wizField(label, el, hint) { return h("label", {}, h("span", { class: "lt" }, label), el, hint ? h("div", { class: "hint" }, hint) : null); }
+function ifSelect(list, val, onchange) {
+  return h("select", { onchange }, list.map((n) => h("option", { value: n, selected: n === val }, ifLabel(n))));
+}
+function ipsecWizard() {
+  const wans = wanIfaces(), lans = lanIfaces();
+  const used = new Set([...Object.keys(CFG["system interface"] || {}), ...Object.keys(CFG["vpn ipsec phase1-interface"] || {})]);
+  let kind = "site";
+  const prev = h("pre", { class: "preview" });
+  const body = h("div");
+  const upd = () => { prev.textContent = lines().join("\n"); };
+  const I = (ph, v) => h("input", { placeholder: ph || "", value: v || "", spellcheck: "false", oninput: upd });
+  const W = {
+    name: I("ex. agence-lyon"), wan: ifSelect(wans.length ? wans : Object.keys(CFG["system interface"] || {}), wans[0], upd),
+    lan: ifSelect(lans, lans[0], () => { W.lnet.value = netOf((CFG["system interface"][W.lan.value] || {}).ip); upd(); }),
+    lnet: I("10.20.0.0/24"), gw: I("IP publique ou nom DNS du site distant"), rnet: I("192.168.50.0/24"),
+    psk: I("20 caractères minimum"), objs: h("input", { type: "checkbox", checked: true, onchange: upd }),
+    lid: I("vpn.mondomaine.fr"), grp: null, user: I("prenom.nom"), upw: h("input", { type: "password", autocomplete: "new-password", placeholder: "12 caractères minimum", oninput: upd }),
+    pool1: I("", "10.99.0.10"), pool2: I("", "10.99.0.100"), dns: I(""),
+  };
+  W.lnet.value = netOf(((CFG["system interface"] || {})[lans[0]] || {}).ip);
+  W.dns.value = String(((CFG["system interface"] || {})[lans[0]] || {}).ip || "").split("/")[0];
+  const groups = Object.keys(CFG["user group"] || {});
+  W.grp = h("select", { onchange: () => { newUser.classList.toggle("hidden", W.grp.value !== ""); upd(); } },
+    h("option", { value: "" }, "Nouveau groupe « vpn-" + "utilisateurs »"), groups.map((g) => h("option", { value: g }, g)));
+  const newUser = h("div", { class: "grid2" }, wizField("Premier utilisateur", W.user), wizField("Son mot de passe", W.upw));
+  const gen = h("button", { class: "btn small", type: "button", onclick: () => { W.psk.value = randomKey(32); W.psk.type = "text"; upd(); } }, "Générer");
+  const siteBox = h("div", {},
+    h("fieldset", { class: "fsec" }, h("legend", {}, "Site distant"),
+      wizField("Passerelle distante", W.gw, "Adresse publique du routeur d'en face."),
+      wizField("Réseau distant", W.rnet, "Le réseau local du site d'en face.")),
+    h("fieldset", { class: "fsec" }, h("legend", {}, "Authentification"),
+      wizField("Clé pré-partagée", h("div", { class: "inline" }, W.psk, gen), "La même clé est à saisir sur le routeur d'en face. 20 caractères minimum.")));
+  const remBox = h("div", { class: "hidden" },
+    h("fieldset", { class: "fsec" }, h("legend", {}, "Authentification des utilisateurs"),
+      wizField("Identité du routeur", W.lid, "Son nom DNS public : il est mis dans le certificat du routeur, que les clients vérifient."),
+      wizField("Groupe d'utilisateurs", W.grp), newUser),
+    h("fieldset", { class: "fsec" }, h("legend", {}, "Adresses données aux clients"),
+      h("div", { class: "grid2" }, wizField("Début", W.pool1), wizField("Fin", W.pool2)),
+      wizField("Serveur DNS", W.dns)));
+  const cards = h("div", { class: "wiz-cards" });
+  const card = (k, t, d, ic) => h("button", { type: "button", class: "wiz-card" + (k === kind ? " on" : ""), onclick: () => {
+    kind = k; for (const c of cards.children) c.classList.toggle("on", c.dataset.k === k);
+    siteBox.classList.toggle("hidden", k !== "site"); remBox.classList.toggle("hidden", k !== "remote"); upd();
+  }, "data-k": k }, icon(ic), h("b", {}, t), h("span", {}, d));
+  cards.append(card("site", "Site à site", "Relier deux sites par un tunnel permanent entre deux routeurs.", "net"),
+               card("remote", "Accès distant", "Des PC et téléphones se connectent au réseau avec identifiant et mot de passe.", "users"));
+  body.append(cards,
+    h("fieldset", { class: "fsec" }, h("legend", {}, "Tunnel"),
+      wizField("Nom", W.name, "15 caractères maximum : lettres, chiffres, - et _ (c'est aussi le nom de l'interface du tunnel)."),
+      wizField("Interface WAN", W.wan)),
+    siteBox, remBox,
+    h("fieldset", { class: "fsec" }, h("legend", {}, "Réseau local"),
+      wizField("Interface locale", W.lan), wizField("Réseau local", W.lnet),
+      h("label", { class: "lrow" }, h("span", { class: "lt" }, "Créer les adresses, les politiques et la route", h("div", { class: "hint" }, "Recommandé : sans politique, rien ne passe dans le tunnel.")), W.objs)),
+    h("details", { class: "sect" }, h("summary", {}, "Commandes CLI générées"), prev));
+  function lines() {
+    const n = W.name.value.trim(), wan = W.wan.value, lan = W.lan.value, ln = W.lnet.value.trim();
+    if (!n) return ["# donner un nom au tunnel"];
+    const L = ["config vpn ipsec phase1-interface", "    edit " + q(n)];
+    if (kind === "site") {
+      const rn = W.rnet.value.trim();
+      L.push("        set type static", "        set interface " + q(wan), "        set remote-gw " + q(W.gw.value.trim()),
+        "        set authmethod psk", "        set psksecret " + q(W.psk.value),
+        "        config phase2", "            edit " + q(n), "                set src-subnet " + q(ln), "                set dst-subnet " + q(rn),
+        "            next", "        end", "    next", "end");
+      if (W.objs.checked) L.push(
+        "config firewall address", "    edit " + q(n + "-local"), "        set subnet " + q(ln), "    next",
+        "    edit " + q(n + "-distant"), "        set subnet " + q(rn), "    next", "end",
+        "config router static", "    edit 0", "        set dst " + q(rn), "        set device " + q(n), "        set comment " + q("VPN " + n), "    next", "end",
+        "config firewall policy",
+        "    edit 0", "        set name " + q(n + " sortant"), "        set srcintf " + q(lan), "        set dstintf " + q(n),
+        "        set srcaddr " + q(n + "-local"), "        set dstaddr " + q(n + "-distant"), "        set service ALL", "        set action accept", "    next",
+        "    edit 0", "        set name " + q(n + " entrant"), "        set srcintf " + q(n), "        set dstintf " + q(lan),
+        "        set srcaddr " + q(n + "-distant"), "        set dstaddr " + q(n + "-local"), "        set service ALL", "        set action accept", "    next", "end");
+      return L;
+    }
+    let g = W.grp.value; const pre = [];
+    if (!g) {
+      g = "vpn-utilisateurs"; const u = W.user.value.trim();
+      if (u) pre.push("config user local", "    edit " + q(u), "        set type password", "        set passwd " + q(W.upw.value), "    next", "end");
+      pre.push("config user group", "    edit " + q(g), ...(u ? ["        set member " + q(u)] : []), "    next", "end");
+    }
+    L.push("        set type dynamic", "        set interface " + q(wan), "        set authmethod eap", "        set local-id " + q(W.lid.value.trim()),
+      "        set groups " + q(g), "        set ipv4-start-ip " + q(W.pool1.value.trim()), "        set ipv4-end-ip " + q(W.pool2.value.trim()),
+      ...(W.dns.value.trim() ? ["        set dns-server1 " + q(W.dns.value.trim())] : []),
+      "        config phase2", "            edit " + q(n), "                set src-subnet " + q(ln), "            next", "        end", "    next", "end");
+    if (W.objs.checked) L.push(
+      "config firewall address", "    edit " + q(n + "-clients"), "        set type iprange", "        set start-ip " + q(W.pool1.value.trim()),
+      "        set end-ip " + q(W.pool2.value.trim()), "    next", "    edit " + q(n + "-local"), "        set subnet " + q(ln), "    next", "end",
+      "config firewall policy", "    edit 0", "        set name " + q(n + " vers LAN"), "        set srcintf " + q(n), "        set dstintf " + q(lan),
+      "        set srcaddr " + q(n + "-clients"), "        set dstaddr " + q(n + "-local"), "        set service ALL", "        set action accept", "    next", "end");
+    return [...pre, ...L];
+  }
+  function check() {
+    const n = W.name.value.trim();
+    if (!/^[A-Za-z][A-Za-z0-9_.-]{0,14}$/.test(n)) return "Nom du tunnel : 15 caractères maximum, commençant par une lettre.";
+    if (used.has(n)) return "Ce nom est déjà pris par une interface ou un tunnel.";
+    if (!netOf(W.lnet.value.trim())) return "Réseau local invalide (ex. 10.20.0.0/24).";
+    if (kind === "site") {
+      if (!W.gw.value.trim()) return "Indiquer la passerelle distante.";
+      if (!netOf(W.rnet.value.trim())) return "Réseau distant invalide (ex. 192.168.50.0/24).";
+      if (W.psk.value.length < 20) return "Clé pré-partagée : 20 caractères minimum (bouton Générer).";
+    } else {
+      if (!W.lid.value.trim()) return "Indiquer le nom DNS public du routeur.";
+      if (!W.grp.value && W.user.value.trim() && W.upw.value.length < 12) return "Mot de passe de l'utilisateur : 12 caractères minimum.";
+      if (ip2n(W.pool1.value.trim()) === null || ip2n(W.pool2.value.trim()) === null) return "Plage d'adresses des clients invalide.";
+    }
+    return "";
+  }
+  const err = h("p", { class: "err" });
+  body.append(err);
+  const acts = [h("button", { class: "btn", type: "button", onclick: closeDrawer }, "Annuler"),
+    h("button", { class: "btn primary", type: "button", onclick: async () => {
+      const e = check(); err.textContent = e; if (e) return;
+      const n = W.name.value.trim();
+      if (await sendCmds(lines(), "Tunnel " + n + " créé")) {
+        closeDrawer();
+        if (kind === "remote") toast("Tunnel " + n + " créé. Profil des clients : execute vpn profile " + n);
+      }
+    } }, "Créer le tunnel")];
+  openDrawer("Assistant VPN IPsec", body, acts);
+  upd();
+}
+const WIZARDS = { "vpn ipsec phase1-interface": ["Assistant IPsec", ipsecWizard] };
 
 /* ---------- vue d'une table ---------- */
 function tableView(path) {
@@ -478,7 +899,7 @@ function tableView(path) {
       const txt = (k + " " + cols.map((c) => shown(spec.fields[c], v[c])).join(" ")).toLowerCase();
       if (f && !txt.includes(f)) return;
       const tr = h("tr", { class: "click", onclick: () => editEntry(path, k) },
-        h("td", {}, h("b", {}, k)),
+        h("td", {}, path === "system interface" ? linkDot(k) : null, h("b", {}, k)),
         cols.map((c) => h("td", {}, cellFor(path, c, spec.fields[c], v[c]))),
         h("td", { class: "num", onclick: (ev) => ev.stopPropagation() },
           isAdmin() && spec.ordered && idx > 0 ? h("button", { class: "icon-btn", type: "button", title: "Monter", onclick: () => sendCmds(["config " + path, "move " + k + " before " + rows[idx - 1][0], "end"]) }, icon("up")) : null,
@@ -490,16 +911,32 @@ function tableView(path) {
   };
   draw();
   main.append(h("div", { class: "card" },
-    h("div", { class: "toolbar" }, search, isAdmin() ? h("button", { class: "btn primary", type: "button", onclick: () => editEntry(path, null) }, "Ajouter") : null,
+    h("div", { class: "toolbar" }, search,
+      isAdmin() && WIZARDS[path] ? h("button", { class: "btn primary", type: "button", onclick: WIZARDS[path][1] }, icon("plus"), WIZARDS[path][0]) : null,
+      isAdmin() ? h("button", { class: "btn" + (WIZARDS[path] ? "" : " primary"), type: "button", onclick: () => editEntry(path, null) }, WIZARDS[path] ? "Création manuelle" : "Créer") : null,
       h("span", { class: "muted" }, rows.length + " entrée(s)")),
-    h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, spec.key), cols.map((c) => h("th", {}, c)), h("th", {}))), tbody))));
+    h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, fieldLabel(path, spec.key)), cols.map((c) => h("th", {}, fieldLabel(path, c))), h("th", {}))), tbody))));
 }
 function cellFor(path, c, f, v) {
-  if (c === "action") return h("span", { class: "pill " + (v === "accept" ? "ok" : "off") }, v);
-  if (c === "status") return h("span", { class: "pill " + (v === "enable" || v === "up" ? "ok" : "off") }, v);
+  if (c === "action") return h("span", { class: "pill " + (v === "accept" ? "ok" : "off") }, valLabel(path, c, v));
+  if (c === "status") {
+    const on = v === "enable" || v === "up";
+    return h("span", { class: "pill " + (on ? "ok" : "off") }, v === "enable" ? "Activé" : v === "disable" ? "Désactivé" : valLabel(path, c, v));
+  }
   if (c === "nat") return v === "enable" ? h("span", { class: "pill info" }, "NAT") : "";
-  if (f && f.type === "ipmask" && v === "0.0.0.0/0") return "";
+  if (c === "role") return v === "undefined" ? h("span", { class: "muted" }, "—") : h("span", { class: "pill role-" + v }, valLabel(path, c, v));
+  if (c === "allowaccess") return h("span", { class: "muted" }, (v || []).map((x) => x.toUpperCase()).join(" · "));
+  if (f && (f.type === "ipmask" || f.type === "net") && v === "0.0.0.0/0") return "";
+  if (f && f.type === "enum") return valLabel(path, c, v);
+  if (f && f.type === "bool") return v === "enable" ? "Oui" : "Non";
+  if (f && (f.type === "ref" || f.type === "reflist")) return (Array.isArray(v) ? v : v ? [v] : []).map((x) => refLabel(f, x)).join(", ");
   return shown(f, v);
+}
+/* pastille d'etat du lien dans la liste des interfaces */
+function linkDot(n) {
+  const i = ST && (ST.interfaces || []).find((x) => x.name === n);
+  if (!i) return null;
+  return h("span", { class: "dot " + (i.link ? "up" : "down"), title: i.link ? "Lien actif" + (i.speed ? " · " + i.speed + " Mb/s" : "") : "Pas de lien" });
 }
 
 /* ---------- tableau de bord : widgets ---------- */

@@ -285,3 +285,55 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;text-align:right;overflow:hidden;
 pre.log{max-height:65vh;overflow:auto;font-size:12px}
 @media (max-width:860px){ .wg.wide{grid-column:auto} .tabs{padding:0 12px} .console{padding:10px 12px} }
 .c-ok{background:#22c55e}.c-warn{background:#f59e0b}.c-off{background:#273246}.c-bad{background:#ef4444}.c-rx{background:#22d3ee}.c-tx{background:#a78bfa}
+
+/* ---------- formulaires facon FortiGate ---------- */
+.drawer{width:min(660px,100%)}
+fieldset.fsec{border:1px solid var(--line);border-radius:12px;padding:6px 16px 14px;margin:14px 0 0;background:var(--panel2)}
+fieldset.fsec>legend{padding:0 6px;font-size:12px;font-weight:700;color:var(--text);text-transform:uppercase;letter-spacing:.05em}
+fieldset.fsec>label:first-of-type{margin-top:6px}
+label .lt{display:block;color:var(--text);font-size:13px;font-weight:500;margin-bottom:2px}
+label.lrow{display:flex;align-items:center;justify-content:space-between;gap:16px}
+label.lrow .lt{margin:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.inline{display:flex;gap:8px;align-items:center}
+.inline input{margin:0}
+/* interrupteur */
+input.switch{appearance:none;-webkit-appearance:none;width:42px;height:24px;border-radius:999px;background:var(--grey);position:relative;cursor:pointer;flex:none;margin:0;border:0;padding:0;transition:background .15s}
+input.switch::before{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+input.switch:checked{background:var(--blue)}
+input.switch:checked::before{transform:translateX(18px)}
+input.switch:focus-visible{box-shadow:0 0 0 3px rgba(59,130,246,.35)}
+/* boutons segmentes */
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;margin-top:5px;background:var(--input);flex-wrap:wrap}
+.seg button{background:transparent;border:0;border-right:1px solid var(--line2);color:var(--muted);padding:7px 14px;font:inherit;font-size:13px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--blue);color:#fff}
+/* assistant */
+.wiz-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:4px}
+.wiz-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:14px;color:var(--text);font:inherit;cursor:pointer}
+.wiz-card .i{width:22px;height:22px;color:var(--blue2)}
+.wiz-card span{color:var(--muted);font-size:12.5px}
+.wiz-card.on{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.2)}
+/* tableaux : roles et lien */
+.pill.role-wan{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45);color:var(--amber)}
+.pill.role-lan{background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.4);color:var(--blue2)}
+.pill.role-dmz{background:rgba(167,139,250,.12);border-color:rgba(167,139,250,.45);color:var(--violet)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.dot.up{background:var(--green);box-shadow:0 0 6px rgba(34,197,94,.6)}
+.dot.down{background:var(--grey)}
+.toolbar .btn .i{width:16px;height:16px}
+/* liste a choix multiples */
+.picker{border:1px solid var(--line2);border-radius:9px;background:var(--input);padding:6px;margin-top:5px;position:relative}
+.picker .tags{display:flex;flex-wrap:wrap;gap:6px}
+.picker .tag{display:inline-flex;align-items:center;gap:4px;background:rgba(59,130,246,.14);border:1px solid rgba(59,130,246,.4);color:var(--text);border-radius:7px;padding:2px 4px 2px 9px;font-size:13px}
+.picker .tag button{background:none;border:0;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px}
+.picker .tag button:hover{color:var(--red)}
+.picker .pk-empty{font-size:13px;padding:2px 4px}
+.picker .pk-add{position:relative;margin-top:6px}
+.picker .pk-in{border:0;background:transparent;padding:4px;margin:0;box-shadow:none}
+.picker .pk-in:focus{box-shadow:none}
+.picker .pk-list{position:absolute;left:0;right:0;top:100%;z-index:5;max-height:240px;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:9px;box-shadow:var(--shadow);padding:4px}
+.picker .pk-list button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:7px 10px;border-radius:6px;font:inherit;cursor:pointer}
+.picker .pk-list button:hover{background:var(--panel2)}
+.picker .pk-none{padding:7px 10px}

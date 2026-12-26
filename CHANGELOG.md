@@ -2,6 +2,16 @@
 
 Numérotation **1.V.C** : V change avec les nouvelles fonctions, C avec les correctifs (sécurité et bugs).
 
+## 1.2.1
+
+Interface web plus simple, façon FortiGate.
+
+- **Formulaires en sections** (Général, Adressage, Accès administratif…), libellés et valeurs en français, interrupteurs et boutons à choix au lieu des listes brutes ; options rares rangées dans « Options avancées ».
+- **DHCP dans la fiche de l'interface** : Aucun, Serveur DHCP (plage proposée d'après l'adresse) ou Relais DHCP.
+- **Assistant VPN IPsec** : site à site (clé générée) ou accès distant (groupe et premier utilisateur), avec adresses, politiques dans les deux sens et route créées en même temps.
+- **Politiques** : interfaces, adresses et services choisis en étiquettes avec recherche.
+- Liste des interfaces avec l'état du lien, rôles en couleur.
+
 ## 1.2.0
 
 VPN durcis, nouvelle interface web, LAN d'usine en 10.20.0.1.
