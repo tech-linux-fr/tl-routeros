@@ -105,7 +105,13 @@ done
 titre
 echo "Disques :"
 echo
+# support de demarrage : /media/cdrom sur un CD (ou une VM), /media/sdX sur une cle USB.
+# C'est le point de montage qui contient .alpine-release et apks/ ; il n'est jamais propose comme cible.
+for m in $(awk '$2 ~ "^/media/" {print $2}' /proc/mounts); do
+  if [ -f "$m/.alpine-release" ] && [ -d "$m/apks" ]; then MEDIA=$m; break; fi
+done
 SRCDEV=$(awk -v m="$MEDIA" '$2==m {print $1}' /proc/mounts | sed 's|/dev/||; s/[0-9]*$//; s/p$//')
+[ -f "$MEDIA/.alpine-release" ] || { echo "Support d'installation introuvable (ni CD ni cle avec .alpine-release). Entree pour quitter."; read -r _; exit 1; }
 for d in $(ls /sys/block | grep -Ev '^(loop|ram|sr|zram|fd)'); do
   [ "$d" = "$SRCDEV" ] && continue
   sz=$(( $(cat /sys/block/$d/size) / 2048 ))
@@ -117,6 +123,7 @@ echo
 [ -n "${DEF:-}" ] || { echo "Aucun disque cible."; exit 1; }
 demander "Disque cible" "$DEF"; DISK=/dev/$REPONSE
 [ -b "$DISK" ] || { echo "$DISK introuvable"; exit 1; }
+[ "${DISK#/dev/}" != "$SRCDEV" ] || { echo "$DISK est le support d'installation : choisir un autre disque."; exit 1; }
 echo
 # taille de la partition : 1 Go, ou tout le disque s'il est plus petit (carte CF, DOM, petit SSD)
 DISQUE_MO=$(( $(cat /sys/block/${DISK#/dev/}/size) / 2048 ))
@@ -141,9 +148,17 @@ for p in $(ls ${DISK}* 2>/dev/null | grep -v "^$DISK$"); do umount "$p" 2>/dev/n
 dd if=/dev/zero of="$DISK" bs=1M count=4 2>/dev/null
 echo "label: dos
 start=2048, size=$((TAILLE_MO * 2048)), type=c, bootable" | sfdisk -q "$DISK"
-mdev -s 2>/dev/null || true
-sleep 2
 case "$DISK" in *nvme*|*mmcblk*) PART=${DISK}p1 ;; *) PART=${DISK}1 ;; esac
+# le noyau voit la partition tout de suite, le fichier /dev/xxx1 arrive plus tard (mdev) :
+# on l'attend 10 s, puis on le cree soi-meme depuis /sys
+blockdev --rereadpt "$DISK" 2>/dev/null || true
+mdev -s 2>/dev/null || true
+n=0; while [ ! -b "$PART" ] && [ $n -lt 10 ]; do sleep 1; mdev -s 2>/dev/null || true; n=$((n + 1)); done
+if [ ! -b "$PART" ] && [ -r "/sys/class/block/${PART#/dev/}/dev" ]; then
+  mm=$(cat "/sys/class/block/${PART#/dev/}/dev")
+  mknod "$PART" b "${mm%:*}" "${mm#*:}"
+fi
+[ -b "$PART" ] || { echo "La partition $PART n'apparait pas."; exit 1; }
 mkfs.vfat -F 32 -n "$LABEL" "$PART" >/dev/null
 echo "==> Copie du systeme"
 setup-bootable -v "$MEDIA" "$PART" >/tmp/tlr-bootable.log 2>&1 || { tail -15 /tmp/tlr-bootable.log; exit 1; }
