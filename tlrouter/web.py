@@ -464,7 +464,9 @@ class Admin(BaseHTTPRequestHandler):
                 break
         if sess.frames:
             if not errors:
-                errors.append("bloc non ferme (end manquant ou modification refusee)")
+                why = getattr(sess, "refused", None)
+                errors.extend(["modification refusee : " + e for e in why] if why
+                              else ["bloc non ferme (end manquant)"])
             sess.frames = []
         p = txn.pending()
         if sess.my_pending:

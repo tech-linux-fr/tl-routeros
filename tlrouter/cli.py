@@ -450,6 +450,7 @@ class Session:
             for n in follow_subnet(self.snapshot, self.cfg):
                 self.out("  (suit le nouveau reseau) " + n)
         errs = validate(self.cfg)
+        self.refused = errs
         if errs:
             self.out("Modification refusee, corriger puis 'end' (ou 'abort') :")
             for e in errs:

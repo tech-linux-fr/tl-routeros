@@ -9,6 +9,7 @@ Bypass matériel des boîtiers IBASE IB831 (ex. StreamCore SG250E).
 - **Nouveau module `bypass`** (`execute module install bypass`), à n'installer que sur ce matériel. Sans le module, rien ne change (VM, autres boîtiers).
 - **Tous les ports actifs au démarrage** : sur ce matériel, le BIOS laisse port3 et port4 en bypass (ports reliés, sans lien vers le routeur). Avec le module, TL-RouterOS repasse le relais en mode normal à chaque démarrage (et dès l'installation du module).
 - **`config system bypass`** : `set mode normal|bypass` pour relier port3 et port4 à volonté, `set watchdog enable` pour un chien de garde matériel (redémarrage si le routeur se bloque, `watchdog-timeout` en secondes). Page **Réseau > Bypass** dans l'interface web, état du relais dans `get system status`.
+- **Interface web** : quand une modification est refusée, le message donne enfin la raison (au lieu de « bloc non fermé »).
 - Rien n'est écrit dans la puce si le matériel n'est pas reconnu avec certitude (puce W83667HG-B et cartes réseau IBASE).
 
 ## 1.2.4
