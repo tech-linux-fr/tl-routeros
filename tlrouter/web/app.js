@@ -41,6 +41,13 @@ function s(tag, attrs, ...kids) {
   return e;
 }
 const ICONS = {
+  plus: "M12 5v14M5 12h14",
+  up: "M6 15l6-6 6 6",
+  down: "M6 9l6 6 6-6",
+  x: "M6 6l12 12M18 6L6 18",
+  link: "M9 7H7a5 5 0 000 10h2M15 7h2a5 5 0 010 10h-2M8 12h8",
+  grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+  dot: "M12 8a4 4 0 110 8 4 4 0 010-8z",
   dash: "M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 9h8V3h-8z",
   net: "M4 6h16v12H4zM8 10h2v4H8zM14 10h2v4h-2z",
   fw: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
@@ -89,7 +96,7 @@ function logCmds(lines) {
   const shown = lines.map((l) => l.replace(/^(\s*set (?:password|passwd|psksecret|private-key|preshared-key|ddns-password|community|secret|token) ).*/, "$1********"));
   pre.textContent = (pre.textContent + "\n" + shown.join("\n")).trim().split("\n").slice(-200).join("\n");
   pre.scrollTop = pre.scrollHeight;
-  $("#cmdlog").classList.remove("min");
+  if ($("#cmdlog").classList.contains("min")) $("#logBtn").classList.add("new");
 }
 async function sendCmds(lines, okMsg) {
   if (!lines.length) { toast("Rien à changer"); return false; }
@@ -104,7 +111,7 @@ async function sendCmds(lines, okMsg) {
   } catch (e) { toast(e.message, true); return false; }
 }
 
-/* ---------- navigation (facon FortiGate : sections depliables, pages a onglets) ---------- */
+/* ---------- navigation (sections depliables, pages a onglets) ---------- */
 /* une page = un ou plusieurs onglets ; un onglet = une table du schema ou une vue speciale */
 const MENU = [
   ["Tableau de bord", "dash", [
@@ -236,14 +243,21 @@ const SHOWIF = {
   "firewall threat-feed": { url: ["type", ["ip-list"]], country: ["type", ["country"]] },
   "firewall vip": { protocol: ["portforward", ["enable"]], extport: ["portforward", ["enable"]], mappedport: ["portforward", ["enable"]] },
   "firewall policy": { nat: ["action", ["accept"]], ippool: ["nat", ["enable"]], poolname: ["ippool", ["enable"]] },
+  "system snmp": { community: ["version", ["v2c"]] },
   "system dhcp server": { "dns-server1": ["dns-service", ["specify"]], "dns-server2": ["dns-service", ["specify"]], "ntp-server1": ["ntp-service", ["specify"]] },
   "system ddns": { "ddns-url": ["ddns-server", ["custom"]], "ddns-zone": ["ddns-server", ["cloudflare"]], "monitor-interface": ["use-public-ip", ["disable"]] },
   "vpn ipsec phase1-interface": { "remote-gw": ["type", ["static"]], psksecret: ["authmethod", ["psk"]], "ipv4-start-ip": ["type", ["dynamic"]], "ipv4-end-ip": ["type", ["dynamic"]], "dns-server1": ["type", ["dynamic"]], groups: ["authmethod", ["eap"]] },
 };
 
-/* ---------- libelles et presentation (facon FortiGate) ---------- */
+/* ---------- libelles et presentation ---------- */
 /* libelle d'un champ : par table ("table.champ") puis commun ; sinon le nom CLI mis en forme */
 const LBL = {
+  "system central-management.status": "Gestion par TL-Manager", "system snmp.user": "Utilisateurs SNMPv3", location: "Emplacement",
+  "system snmp.status": "Agent SNMP", "system central-management.port": "Port", allow: "Adresses autorisées",
+  "system interface.interface": "Interface parente", "system interface.vlanid": "Numéro de VLAN",
+  "system dhcp server.interface": "Interface", version: "Version SNMP", "security-level": "Sécurité",
+  "auth-proto": "Authentification", "auth-pwd": "Mot de passe d'authentification", "priv-proto": "Chiffrement",
+  "priv-pwd": "Mot de passe de chiffrement", hosts: "Managers autorisés", community: "Communauté (v2c)",
   name: "Nom", alias: "Alias", type: "Type", role: "Rôle", status: "État", mode: "Adressage", ip: "Adresse IP / masque",
   secondaryip: "Adresses IP secondaires", allowaccess: "Accès administratif", mtu: "MTU", macaddr: "Adresse MAC",
   description: "Description", comment: "Commentaire", comments: "Commentaires", interface: "Interface", vlanid: "ID de VLAN",
@@ -288,8 +302,12 @@ const VAL = {
   authmethod: { psk: "Clé pré-partagée", signature: "Certificat", eap: "Identifiant et mot de passe (EAP)" },
   action: { accept: "Accepter", deny: "Refuser" },
   logtraffic: { disable: "Non", all: "Tout le trafic" },
-  "dns-service": { default: "Le routeur", specify: "Spécifier", local: "DNS du routeur" },
-  "ntp-service": { local: "Le routeur", specify: "Spécifier", default: "Celui du routeur" },
+  status: { enable: "Activé", disable: "Désactivé" },
+  version: { v3: "v3 (recommandé)", v2c: "v2c (ancien, en clair)" },
+  "security-level": { "auth-priv": "Authentification et chiffrement", "auth-no-priv": "Authentification seule" },
+  "auth-proto": { sha256: "SHA-256", sha512: "SHA-512" }, "priv-proto": { aes: "AES-128" },
+  "dns-service": { default: "Le routeur", specify: "Spécifier", local: null },
+  "ntp-service": { local: "Le routeur", specify: "Spécifier", default: "Aucun" },
   "firewall address.type": { ipmask: "Sous-réseau", iprange: "Plage d'IP", fqdn: "Nom de domaine", mac: "Adresse MAC" },
   dpd: { "on-idle": "Si inactif", "on-demand": "À la demande", disable: "Désactivée" },
   "ike-version": { "2": "IKEv2", "1": "IKEv1" },
@@ -326,20 +344,24 @@ const LAYOUT = {
     ["Options", ["dns-service", "dns-server1", "dns-server2", "domain", "lease-time"]],
   ],
   "router static": [["", ["dst", "gateway", "device", "distance", "status", "comment"]]],
+  "system snmp": [["", ["status", "version"]], ["Accès", ["hosts", "community"]], ["Identification", ["contact", "location"]]],
+  "system central-management": [["", ["status", "port", "allow"]]],
   "firewall address": [["", ["type", "subnet", "start-ip", "end-ip", "fqdn", "macaddr", "comment"]]],
   "user local": [["", ["type", "passwd", "server", "status", "email"]]],
 };
 /* aides affichees sous les champs : remplacent celles du schema ("" = aucune) */
 const HINT = {
+  "system interface.interface": "Port ou agrégat qui transporte ce VLAN.", "system snmp.version": "", hosts: "Adresses ou réseaux des serveurs de supervision (Zabbix…). Vide en v3 = tous.",
+  community: "16 caractères minimum, ni public ni private.", "system central-management.port": "", allow: "Adresse de TL-Manager (ex. 10.25.10.20). Obligatoire si l'accès passe par le WAN.", vlanid: "De 1 à 4094, le même que sur le switch.",
   alias: "", mode: "", ip: "Ex. 192.168.1.1/24", "system interface.type": "", description: "", name: "", status: "",
   secondaryip: "Ex. 10.0.1.1/24, séparées par des espaces.", allowaccess: "Services du routeur joignables depuis cette interface.",
-  "start-ip": "", "end-ip": "", "remote-gw": "IP publique ou nom DNS du routeur d'en face.", "vpn ipsec phase1-interface.type": "",
+  "start-ip": "", "end-ip": "", "dns-service": "", "ntp-service": "", "lease-time": "", netmask: "Vide = celui de l'interface.", "default-gateway": "Vide = l'IP de l'interface.", "remote-gw": "IP publique ou nom DNS du routeur d'en face.", "vpn ipsec phase1-interface.type": "",
   "vpn ipsec phase1-interface.interface": "", authmethod: "", psksecret: "20 caractères minimum, la même des deux côtés.",
   srcintf: "", dstintf: "", srcaddr: "", dstaddr: "", service: "", action: "", nat: "Les adresses sources sont remplacées par celle de l'interface de sortie.",
   dst: "Ex. 192.168.50.0/24 (0.0.0.0/0 = route par défaut).", gateway: "", device: "", comment: "", comments: "",
 };
 /* champs geres ailleurs (ex. relais DHCP dans le panneau DHCP de l'interface) */
-const HIDE = { "system interface": ["dhcp-relay-service", "dhcp-relay-ip"] };
+const HIDE = { "system interface": ["dhcp-relay-service", "dhcp-relay-ip"], "system central-management": ["type", "server", "token"] };
 
 function prettyKey(k) { const s = k.replace(/-/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); }
 function fieldLabel(path, k) { return LBL[path + "." + k] || LBL[k] || prettyKey(k); }
@@ -380,7 +402,7 @@ function lanIfaces() {
 }
 function wanIfaces() { return Object.entries(CFG["system interface"] || {}).filter(([, e]) => e.role === "wan").map(([k]) => k); }
 
-/* liste a choix multiples facon FortiGate : elements choisis en etiquettes, recherche pour en ajouter */
+/* liste a choix multiples : elements choisis en etiquettes, recherche pour en ajouter */
 function picker(id, options, selected, onchange) {
   let sel = [...(selected || [])];
   const box = h("div", { class: "picker", id });
@@ -466,7 +488,8 @@ function fieldInput(path, name, f, val, onchange) {
   let inp;
   if (f.type === "bool") return toggle(id, val === "enable", onchange);
   if (f.type === "enum") {
-    const ch = f.choices.map((c) => [c, valLabel(path, name, c)]);
+    /* un libelle null masque un choix redondant (sauf s'il est la valeur actuelle) */
+    const ch = f.choices.map((c) => [c, valLabel(path, name, c)]).filter(([c, t]) => t !== null || c === val).map(([c, t]) => [c, t === null ? c : t]);
     if (ch.length <= 4 && ch.every(([, t]) => String(t).length <= 26)) return segmented(id, ch, val, onchange);
     inp = h("select", { id, onchange }, ch.map(([c, t]) => h("option", { value: c, selected: c === val }, t)));
   } else if (f.type === "ref") {
@@ -619,7 +642,8 @@ function entryForm(path, spec, entry, opts) {
     wrap.append(box);
   }
   setTimeout(refresh, 0);
-  return { el: wrap, values: () => ({ ...current(), ...subs }) };
+  return { el: wrap, values: () => ({ ...current(), ...subs }),
+    set(k, v) { if (inputs[k] && "value" in inputs[k]) { inputs[k].value = v; } } };
 }
 
 /* ---------- tiroir ---------- */
@@ -632,15 +656,24 @@ function openDrawer(titleTxt, body, actions) {
 }
 function closeDrawer() { $("#modal").classList.add("hidden"); }
 
-function editEntry(path, key) {
+function editEntry(path, key, preset) {
   const spec = SCH.schema[path];
   const isTable = spec.kind === "table";
   const isNew = isTable && key === null;
   const before = full(spec, isTable ? (CFG[path] || {})[key] : CFG[path]);
+  const start = isNew && preset ? { ...preset } : (isTable ? (CFG[path] || {})[key] : CFG[path]);
   let keyIn = null;
   const prev = h("pre", { class: "preview" });
   let dh = null;
-  const form = entryForm(path, spec, isTable ? (CFG[path] || {})[key] : CFG[path], { onchange: (cur) => { if (dh) dh.update(cur); upd(); } });
+  let lastIf = start && start.interface;
+  const form = entryForm(path, spec, start, { onchange: (cur) => {
+    if (dh) dh.update(cur);
+    if (path === "system dhcp server" && cur.interface !== lastIf) {
+      lastIf = cur.interface;
+      const r = dhcpRange(((CFG["system interface"] || {})[cur.interface] || {}).ip);
+      if (r && form) { form.set("start-ip", r[0]); form.set("end-ip", r[1]); }
+    }
+    upd(); } });
   if (path === "system interface") dh = dhcpPanel(key, () => upd());
   const lines = () => {
     let after = form.values();
@@ -657,19 +690,21 @@ function editEntry(path, key) {
   const upd = () => { prev.textContent = lines().join("\n") || "(aucun changement)"; };
   const body = h("div");
   if (isNew) {
-    keyIn = h("input", { placeholder: spec.auto_id ? "0 = prochain numéro libre" : "nom", value: spec.auto_id ? "0" : "", oninput: upd });
-    body.append(h("label", {}, h("span", { class: "lt" }, fieldLabel(path, spec.key)), keyIn));
+    keyIn = h("input", { placeholder: (preset && preset._ph) || "nom", value: spec.auto_id ? "0" : "", oninput: upd, spellcheck: "false" });
+    /* numero automatique : pas de champ a remplir */
+    if (!spec.auto_id) body.append(h("fieldset", { class: "fsec keep" }, h("label", {}, h("span", { class: "lt" }, fieldLabel(path, spec.key)), keyIn,
+      preset && preset._hint ? h("div", { class: "hint" }, preset._hint) : null)));
   }
   body.append(form.el);
   if (dh) { const adv = form.el.querySelector(":scope > details.sect"); form.el.insertBefore(dh.el, adv || null); }
   body.append(h("details", { class: "sect" }, h("summary", {}, "Commandes CLI"), prev));
   const acts = [h("button", { class: "btn", type: "button", onclick: closeDrawer }, "Fermer")];
   if (isAdmin()) acts.push(h("button", { class: "btn primary", type: "button", onclick: async () => { if (await sendCmds(lines())) closeDrawer(); } }, "Appliquer"));
-  openDrawer(isNew ? "Créer : " + title(path) : title(path) + " · " + (path === "system interface" ? ifLabel(key) : key), body, acts);
+  openDrawer(isNew ? (preset && preset._title ? preset._title : "Créer : " + title(path)) : title(path) + " · " + (path === "system interface" ? ifLabel(key) : key), body, acts);
   upd();
 }
 
-/* ---------- interface : panneau DHCP (aucun / serveur / relais), comme sur un FortiGate ---------- */
+/* ---------- interface : panneau DHCP (aucun / serveur / relais) ---------- */
 function dhcpPanel(ifname, onchange) {
   const SP = SCH.schema["system dhcp server"];
   const found = Object.entries(CFG["system dhcp server"] || {}).find(([, e]) => e.interface === ifname);
@@ -701,7 +736,7 @@ function dhcpPanel(ifname, onchange) {
     sync(); onchange();
   });
   const note = h("p", { class: "hint hidden" }, "Le serveur et le relais DHCP demandent un adressage manuel.");
-  const el = h("fieldset", { class: "fsec keep" }, h("legend", {}, "DHCP"), seg, note, srvBox, relBox);
+  const el = h("fieldset", { class: "fsec keep" }, h("legend", {}, "DHCP"), h("label", {}, h("span", { class: "lt" }, "Service DHCP"), seg), note, srvBox, relBox);
   let staticMode = true;
   function sync() {
     srvBox.classList.toggle("hidden", !staticMode || mode !== "server");
@@ -865,7 +900,58 @@ function ipsecWizard() {
   openDrawer("Assistant VPN IPsec", body, acts);
   upd();
 }
-const WIZARDS = { "vpn ipsec phase1-interface": ["Assistant IPsec", ipsecWizard] };
+/* ---------- creation d'interface : on choisit d'abord le type ---------- */
+const IF_KINDS = [
+  ["vlan", "VLAN", "Sous-interface 802.1Q sur un port ou un agrégat (un numéro de VLAN par réseau).", "net",
+    { _ph: "ex. vlan10", _hint: "15 caractères maximum. Le numéro de VLAN et l'interface parente se règlent plus bas.", role: "lan", mode: "static", allowaccess: ["ping"] }],
+  ["aggregate", "Agrégat (LACP)", "Plusieurs ports réunis en un seul lien 802.3ad, pour le débit et la redondance.", "link",
+    { _ph: "ex. agg1", _hint: "15 caractères maximum. Les ports membres ne doivent porter ni IP ni politique.", "lacp-mode": "active", mode: "static" }],
+  ["switch", "Pont (switch logiciel)", "Plusieurs ports dans le même réseau, comme un petit switch.", "grid",
+    { _ph: "ex. lan-pont", _hint: "15 caractères maximum. Les ports membres ne doivent porter ni IP ni politique.", role: "lan", mode: "static" }],
+  ["loopback", "Boucle locale", "Adresse interne toujours active (administration, routage dynamique).", "dot",
+    { _ph: "ex. lo-admin", _hint: "15 caractères maximum.", mode: "static" }],
+];
+function ifaceWizard() {
+  const body = h("div", { class: "wiz-cards" }, IF_KINDS.map(([k, t, d, ic, pre]) => h("button", { type: "button", class: "wiz-card",
+    onclick: () => { closeDrawer(); editEntry("system interface", null, { ...pre, type: k, _title: "Nouvelle interface : " + t }); } }, icon(ic), h("b", {}, t), h("span", {}, d))));
+  openDrawer("Nouvelle interface", h("div", {}, h("p", { class: "muted" }, "Les ports physiques existent déjà : cliquez dessus dans la liste pour les régler."), body),
+    [h("button", { class: "btn", type: "button", onclick: closeDrawer }, "Fermer")]);
+}
+/* ordre d'affichage des interfaces : chaque VLAN sous son parent, les membres sous leur agregat ou pont */
+function ifaceOrder(rows) {
+  const E = Object.fromEntries(rows), out = [], seen = new Set();
+  const parentOf = {};
+  for (const [k, e] of rows) {
+    if (e.type === "vlan" && e.interface && E[e.interface]) parentOf[k] = e.interface;
+    if (["aggregate", "switch"].includes(e.type)) for (const m of e.member || []) if (E[m]) parentOf[m] = k;
+  }
+  const kids = {};
+  for (const [c, p] of Object.entries(parentOf)) (kids[p] = kids[p] || []).push(c);
+  const add = (k, depth) => { if (seen.has(k)) return; seen.add(k); out.push([k, E[k], depth]); for (const c of (kids[k] || []).sort()) add(c, depth + 1); };
+  for (const [k] of rows) if (!parentOf[k]) add(k, 0);
+  for (const [k] of rows) add(k, 0);
+  return out;
+}
+
+const WIZARDS = { "vpn ipsec phase1-interface": ["Assistant IPsec", ipsecWizard], "system interface": ["Nouvelle interface", ifaceWizard] };
+
+/* ---------- gestion centrale : etat et appairage avec TL-Manager ---------- */
+function centralPanel() {
+  const pre = h("pre", { class: "preview" }, "…");
+  const code = h("input", { placeholder: "code à 6 chiffres affiché par TL-Manager", inputmode: "numeric", maxlength: 6, spellcheck: "false" });
+  const refresh = async () => { try { const r = await api("/api/cli", { lines: ["execute central status"] }); pre.textContent = (r.out || []).join("\n"); } catch (e) { pre.textContent = e.message; } };
+  refresh();
+  return h("div", { class: "card" }, h("h3", {}, "Appairage avec TL-Manager"),
+    h("ol", { class: "muted steps" },
+      h("li", {}, "Activez la gestion centrale ci-dessus, et limitez-la à l'adresse de TL-Manager (Adresses autorisées)."),
+      h("li", {}, "Ajoutez « central » à l'accès administratif de l'interface par laquelle TL-Manager arrive (LAN ou VPN de préférence)."),
+      h("li", {}, "Ajoutez le routeur dans TL-Manager, puis saisissez ici le code qu'il affiche.")),
+    isAdmin() ? h("div", { class: "toolbar" }, code,
+      h("button", { class: "btn primary", type: "button", onclick: async () => { if (await sendCmds(["execute central accept " + code.value.trim()], "TL-Manager appairé")) refresh(); } }, "Valider l'appairage"),
+      h("button", { class: "btn", type: "button", onclick: refresh }, "Actualiser"),
+      h("button", { class: "btn danger", type: "button", onclick: async () => { if (confirm("Oublier TL-Manager ?") && await sendCmds(["execute central forget"], "Appairage supprimé")) refresh(); } }, "Oublier TL-Manager")) : null,
+    pre);
+}
 
 /* ---------- vue d'une table ---------- */
 function tableView(path) {
@@ -885,21 +971,44 @@ function tableView(path) {
     card.append(form.el, h("h3", { class: "sect" }, "Commandes CLI"), prev,
       isAdmin() ? h("div", { class: "modal-actions" }, h("button", { class: "btn primary", type: "button", onclick: () => sendCmds(cmds()) }, "Appliquer")) : null);
     main.append(card);
+    if (path === "system central-management") main.append(centralPanel());
     return;
   }
   const rows = Object.entries(CFG[path] || {});
   const cols = COLS[path] || Object.keys(spec.fields).slice(0, 5);
   const search = h("input", { placeholder: "Filtrer…", oninput: () => draw() });
   const tbody = h("tbody");
+  const isPol = path === "firewall policy";
+  let grouped = isPol && localStorage.getItem("tlr-pol-vue") !== "liste";
+  const closed = new Set(JSON.parse(localStorage.getItem("tlr-pol-fermes") || "[]"));
+  const grpKey = (v) => (v.srcintf || []).map(ifLabel).join(", ") + "  →  " + (v.dstintf || []).map(ifLabel).join(", ");
   const draw = () => {
     const f = search.value.toLowerCase();
     tbody.replaceChildren();
-    rows.forEach(([k, e], idx) => {
+    let list = path === "system interface" ? ifaceOrder(rows) : rows.map(([k, e]) => [k, e, 0]);
+    const index = Object.fromEntries(rows.map(([k], i) => [k, i]));
+    const groups = [];
+    if (grouped) {
+      const by = new Map();
+      for (const it of list) { const g = grpKey(full(spec, it[1])); if (!by.has(g)) { by.set(g, []); groups.push(g); } by.get(g).push(it); }
+      list = groups.flatMap((g) => by.get(g).map((it) => [...it, g]));
+    }
+    let lastG = null;
+    list.forEach(([k, e, depth, g]) => {
+      const idx = index[k];
       const v = full(spec, e);
       const txt = (k + " " + cols.map((c) => shown(spec.fields[c], v[c])).join(" ")).toLowerCase();
       if (f && !txt.includes(f)) return;
-      const tr = h("tr", { class: "click", onclick: () => editEntry(path, k) },
-        h("td", {}, path === "system interface" ? linkDot(k) : null, h("b", {}, k)),
+      if (grouped && g !== lastG) {
+        lastG = g;
+        const n = list.filter((x) => x[3] === g).length;
+        tbody.append(h("tr", { class: "grp" + (closed.has(g) ? " closed" : ""), onclick: () => {
+          closed.has(g) ? closed.delete(g) : closed.add(g); localStorage.setItem("tlr-pol-fermes", JSON.stringify([...closed])); draw(); } },
+          h("td", { colspan: cols.length + 2 }, icon("chev"), h("b", {}, g), h("span", { class: "pill tiny" }, String(n)))));
+      }
+      if (grouped && closed.has(g) && !f) return;
+      const tr = h("tr", { class: "click" + (depth ? " sub d" + Math.min(depth, 3) : ""), onclick: () => editEntry(path, k) },
+        h("td", {}, depth ? h("span", { class: "tree" }, "└") : null, path === "system interface" ? linkDot(k) : null, h("b", {}, k)),
         cols.map((c) => h("td", {}, cellFor(path, c, spec.fields[c], v[c]))),
         h("td", { class: "num", onclick: (ev) => ev.stopPropagation() },
           isAdmin() && spec.ordered && idx > 0 ? h("button", { class: "icon-btn", type: "button", title: "Monter", onclick: () => sendCmds(["config " + path, "move " + k + " before " + rows[idx - 1][0], "end"]) }, icon("up")) : null,
@@ -914,6 +1023,8 @@ function tableView(path) {
     h("div", { class: "toolbar" }, search,
       isAdmin() && WIZARDS[path] ? h("button", { class: "btn primary", type: "button", onclick: WIZARDS[path][1] }, icon("plus"), WIZARDS[path][0]) : null,
       isAdmin() ? h("button", { class: "btn" + (WIZARDS[path] ? "" : " primary"), type: "button", onclick: () => editEntry(path, null) }, WIZARDS[path] ? "Création manuelle" : "Créer") : null,
+      isPol ? segmented("pol-vue", [["groupes", "Par interfaces"], ["liste", "Liste"]], grouped ? "groupes" : "liste", (val) => {
+        grouped = val === "groupes"; localStorage.setItem("tlr-pol-vue", val); draw(); }) : null,
       h("span", { class: "muted" }, rows.length + " entrée(s)")),
     h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, fieldLabel(path, spec.key)), cols.map((c) => h("th", {}, fieldLabel(path, c))), h("th", {}))), tbody))));
 }
@@ -1138,7 +1249,7 @@ function render() {
 }
 const LIVE = new Set(["dash", "dash-sec", "dash-net", "routes", "leases", "vpnmon"]);
 
-/* ---------- console CLI (panneau du bas, comme le bouton >_ d'un FortiGate) ---------- */
+/* ---------- console CLI (panneau du bas, bouton >_) ---------- */
 let CONS = null;
 function openConsole(prefill) {
   const pane = $("#console");
@@ -1220,7 +1331,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#burger").append(icon("menu"));
   $("#burger").onclick = () => $("#side").classList.toggle("open");
   $("#themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
-  document.querySelector(".cmdlog-h").onclick = () => $("#cmdlog").classList.toggle("min");
+  const togLog = () => { $("#cmdlog").classList.toggle("min"); $("#logBtn").classList.remove("new"); };
+  document.querySelector(".cmdlog-h").onclick = togLog; $("#logBtn").onclick = togLog;
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeDrawer(); });
   $("#logout").onclick = async () => { await api("/api/logout", {}); location.reload(); };
   $("#rbOk").onclick = async () => { await api("/api/confirm", {}); toast("Modification gardée"); poll(); };

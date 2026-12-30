@@ -27,12 +27,15 @@ WORDS = {
     "security": "security update (listes de blocage, filtrage DNS, regles IPS) | unban <ip|all>",
     "update": "update check | update now (mise a jour du systeme)",
     "date": "afficher la date",
+    "central": "central status | accept <code> | forget (gestion par TL-Manager)",
 }
 
 
 def completions(done):
     if not done:
         return [(w, h) for w, h in WORDS.items()]
+    if done[0] == "central" and len(done) == 1:
+        return [("status", "etat et demandes d'appairage"), ("accept", "valider avec le code de TL-Manager"), ("forget", "oublier TL-Manager")]
     if done[0] == "module" and len(done) == 1:
         return [("list", ""), ("install", ""), ("remove", "")]
     if done[0] == "module" and len(done) == 2:
@@ -187,6 +190,23 @@ def run(s, args):
                 r = subprocess.run(["nft", "delete", "element", "inet", "tlr", "dos_ban", "{ %s }" % rest[1]],
                                    capture_output=True, text=True)
             s.out("debanni" if r.returncode == 0 else (r.stderr.strip() or "introuvable"))
+        else:
+            raise CliError(WORDS[w])
+    elif w == "central":
+        from . import central
+        sub = rest[0] if rest else "status"
+        if sub == "status":
+            for l in central.status_lines(s.cfg):
+                s.out(l)
+        elif sub == "accept" and len(rest) == 2:
+            try:
+                d = central.accept(rest[1], s.user)
+            except ValueError as e:
+                raise CliError(str(e))
+            s.out("TL-Manager %s (%s) appaire : il gere maintenant ce routeur." % (d.get("nom", ""), d["ip"]))
+        elif sub == "forget":
+            central.forget(s.user)
+            s.out("appairage supprime : TL-Manager ne peut plus gerer ce routeur")
         else:
             raise CliError(WORDS[w])
     elif w == "update":

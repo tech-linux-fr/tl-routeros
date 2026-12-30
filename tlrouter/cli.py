@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-CLI facon FortiOS.
+CLI de TL-RouterOS (config / edit / set / next / end).
 
   config system interface        entrer dans une table / un bloc
   edit port2                     ouvrir (ou creer) une entree
@@ -31,7 +31,7 @@ from .model import (Config, ConfError, fmt_value, full_entry, is_table, parse_va
                     defaults_of, quote, load_ports, dec, follow_subnet)
 from .check import validate
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 
 class CliError(Exception):

@@ -47,7 +47,7 @@ def REFLIST(target, help="", extra=(), default=None):
 # Interfaces (physiques, VLAN, agregats, ponts, boucle, tunnels)
 IFACE_TARGETS = ["system interface", "system zone"]
 
-# Services predefinis (comme sur FortiOS)
+# Services predefinis
 BUILTIN_SERVICES = {
     "ALL": {"protocol": "IP"},
     "ALL_TCP": {"protocol": "TCP/UDP/SCTP", "tcp-portrange": ["1-65535"]},
@@ -73,7 +73,7 @@ BUILTIN_SERVICES = {
 }
 BUILTIN_ADDRESSES = {"all": {"type": "ipmask", "subnet": "0.0.0.0/0"}, "none": {"type": "ipmask", "subnet": "0.0.0.0/32"}}
 
-ALLOWACCESS = ["ping", "https", "http", "ssh", "snmp", "dns", "dhcp", "ntp", "wireguard", "ike", "openvpn", "sslvpn"]
+ALLOWACCESS = ["ping", "https", "http", "ssh", "snmp", "dns", "dhcp", "ntp", "wireguard", "ike", "openvpn", "sslvpn", "central"]
 
 DHCP_RESERVED = {
     "kind": T, "key": "id", "auto_id": True,
@@ -81,6 +81,17 @@ DHCP_RESERVED = {
         "mac": F("str", "", "adresse MAC (aa:bb:cc:dd:ee:ff)", check="mac"),
         "ip": F("ip", "", "adresse reservee"),
         "description": F("str", ""),
+    },
+}
+
+SNMP_USER = {
+    "kind": T, "key": "name", "keycheck": "word",
+    "fields": {
+        "security-level": ENUM(["auth-priv", "auth-no-priv"], help="auth-priv = authentification et chiffrement"),
+        "auth-proto": ENUM(["sha256", "sha512"], help="hachage d'authentification"),
+        "auth-pwd": F("secret", "", "mot de passe d'authentification (12 caracteres minimum)"),
+        "priv-proto": ENUM(["aes"], help="chiffrement (AES-128 CFB)"),
+        "priv-pwd": F("secret", "", "mot de passe de chiffrement (12 caracteres minimum)"),
     },
 }
 
@@ -251,12 +262,26 @@ SCHEMA = {
             "remote-auth": BOOL("disable", "authentifier par RADIUS/LDAP"),
         },
     },
+    "system central-management": {
+        "kind": S, "help": "gestion par TL-Manager (port dedie, appairage par code, certificat client epingle)",
+        "fields": {
+            "status": BOOL("disable"),
+            "port": F("int", 2507, "port HTTPS de la gestion centrale", min=1024, max=65535),
+            "allow": F("list", [], "adresses ou reseaux de TL-Manager autorises (vide = tous)", item="net"),
+            # anciens champs (1.2.1 et avant, sans effet) : gardes pour relire les configs existantes
+            "type": ENUM(["none", "tl-manager"]),
+            "server": F("str", "", "(ancien, sans effet)"),
+            "token": F("secret", ""),
+        },
+    },
     "system snmp": {
         "kind": S,
         "fields": {
             "status": BOOL(),
-            "community": F("secret", "", "communaute SNMP v2c"),
-            "hosts": F("list", [], "managers autorises", item="net"),
+            "version": ENUM(["v3", "v2c"], help="v3 = identifiant, authentification et chiffrement ; v2c = communaute en clair (deconseille)"),
+            "user": SNMP_USER,
+            "community": F("secret", "", "communaute SNMP v2c (16 caracteres minimum)"),
+            "hosts": F("list", [], "managers autorises (obligatoire en v2c ; vide en v3 = tous)", item="net"),
             "contact": F("str", ""),
             "location": F("str", ""),
         },
@@ -331,14 +356,6 @@ SCHEMA = {
             "memcap": F("int", 256, "memoire maximale de Suricata (Mo)", min=64, max=65536),
             "home-net": F("list", ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"], "reseaux internes", item="net"),
             "refresh": F("int", 1440, "minutes entre deux mises a jour des regles", min=60, max=10080),
-        },
-    },
-    "system central-management": {
-        "kind": S,
-        "fields": {
-            "type": ENUM(["none", "tl-manager"]),
-            "server": F("str", "", "adresse de TL-Manager"),
-            "token": F("secret", ""),
         },
     },
     "system auto-backup": {

@@ -30,7 +30,8 @@ STATIC = os.path.join(os.path.dirname(__file__), "web")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
 SESSIONS = {}          # sid -> {user, profile, csrf, seen, pending}
-FAILS = {}             # ip -> [nb, depuis]
+FAILS = {}             # ip ou "user:<nom>" -> [nb, depuis]
+_DUMMY_HASH = "$6$tlrfictif$" + "x" * 86    # empreinte qui ne correspond a aucun mot de passe
 LOCK = threading.Lock()
 MASK = "********"
 
@@ -241,6 +242,14 @@ def read_log(c, kind, n=300):
 class Admin(BaseHTTPRequestHandler):
     server_version = "TL-RouterOS"
     sys_version = ""
+    timeout = 30            # client muet ou trop lent : connexion coupee
+
+    def setup(self):
+        # poignee de main TLS dans le fil du client (pas dans accept : un client muet bloquerait tout le monde)
+        self.request.settimeout(self.timeout)
+        if hasattr(self.request, "do_handshake"):
+            self.request.do_handshake()
+        super().setup()
 
     def log_message(self, fmt, *args):
         pass
@@ -267,8 +276,11 @@ class Admin(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 2_000_000:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ValueError("Content-Length invalide")
+        if n < 0 or n > 2_000_000:
             raise ValueError("requete trop grosse")
         raw = self.rfile.read(n) if n else b"{}"
         return json.loads(raw or b"{}")
@@ -402,23 +414,35 @@ class Admin(BaseHTTPRequestHandler):
         ip = self.client_address[0]
         c = txn.running()
         g = c.get("system global")
+        user = str(data.get("user", ""))[:64]
+        pw = str(data.get("pass", ""))[:256]
+        keys = (ip, "user:" + user)
         with LOCK:
-            nb, since = FAILS.get(ip, [0, time.time()])
-            if nb >= g["admin-lockout-threshold"] and time.time() - since < 300:
-                return self.send(429, {"error": "trop d'essais, attendre 5 minutes"})
-        user = str(data.get("user", ""))
-        pw = str(data.get("pass", ""))
+            for k in [k for k, (_, t) in FAILS.items() if time.time() - t > 300]:
+                FAILS.pop(k, None)          # oublier les vieux echecs (et borner la table)
+            for k in keys:
+                nb, since = FAILS.get(k, [0, time.time()])
+                if nb >= g["admin-lockout-threshold"] and time.time() - since < 300:
+                    txn.log("web : connexion refusee (verrouillage) pour %s depuis %s" % (user, ip))
+                    return self.send(429, {"error": "trop d'essais, attendre 5 minutes"})
         a = c.get("system admin", user)
-        ok = bool(a) and check_password(pw, a["password"]) and _trusted(a, ip)
+        # meme cout de calcul que le compte existe ou non (pas de devinette des noms par le temps de reponse)
+        ok = check_password(pw, a["password"] if a else _DUMMY_HASH) and bool(a) and _trusted(a, ip)
         if not ok:
             time.sleep(1)
             with LOCK:
-                nb, since = FAILS.get(ip, [0, time.time()])
-                FAILS[ip] = [nb + 1, since if nb else time.time()]
+                if len(FAILS) < 10000:
+                    for k in keys:
+                        nb, since = FAILS.get(k, [0, time.time()])
+                        FAILS[k] = [nb + 1, since if nb else time.time()]
             txn.log("web : echec de connexion de %s depuis %s" % (user, ip))
             return self.send(403, {"error": "identifiants incorrects"})
         with LOCK:
             FAILS.pop(ip, None)
+            FAILS.pop("user:" + user, None)
+            # pas plus de 20 sessions ouvertes : les plus anciennes sont fermees
+            for old in sorted(SESSIONS, key=lambda k: SESSIONS[k]["seen"])[:max(0, len(SESSIONS) - 19)]:
+                SESSIONS.pop(old, None)
             sid = secrets.token_urlsafe(32)
             SESSIONS[sid] = {"user": user, "profile": a["accprofile"], "csrf": secrets.token_urlsafe(24),
                              "seen": time.time(), "pending": None}
@@ -569,24 +593,74 @@ class Portal(BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- lancement
 
+class Redirect(BaseHTTPRequestHandler):
+    """http://routeur/... -> https://routeur[:port]/... (aucune page servie en clair)"""
+    server_version = "TL-RouterOS"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def do_GET(self):
+        port = txn.running().get("system global")["admin-sport"]
+        host = (self.headers.get("Host") or "").strip()
+        if host.startswith("["):
+            host = host.split("]")[0] + "]"
+        else:
+            host = host.split(":")[0]
+        if not host or not all(ch.isalnum() or ch in ".-[]:" for ch in host):
+            host = self.server.server_address[0]
+        path = self.path if self.path.startswith("/") else "/"
+        loc = "https://%s%s%s" % (host, "" if port == 443 else ":%d" % port, path)
+        self.send_response(301)
+        self.send_header("Location", loc)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    do_HEAD = do_GET
+    do_POST = do_GET
+
+
 def serve():
     c = txn.running()
     port = c.get("system global")["admin-sport"]
     crt, key = cert_paths()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.set_ciphers("ECDHE+AESGCM:ECDHE+CHACHA20")      # TLS 1.2 : PFS et AEAD seulement (TLS 1.3 n'a que des suites sures)
+    ctx.options |= ssl.OP_NO_COMPRESSION | getattr(ssl, "OP_NO_RENEGOTIATION", 0) | ssl.OP_CIPHER_SERVER_PREFERENCE
     ctx.load_cert_chain(crt, key)
     admin = ThreadingHTTPServer(("0.0.0.0", port), Admin)
     admin.daemon_threads = True
-    admin.socket = ctx.wrap_socket(admin.socket, server_side=True)
+    admin.socket = ctx.wrap_socket(admin.socket, server_side=True, do_handshake_on_connect=False)
+    admin.handle_error = lambda request, addr: None    # poignee de main ratee, client parti : rien a journaliser
     portal = ThreadingHTTPServer(("0.0.0.0", R.CAPTIVE_PORT), Portal)
     portal.daemon_threads = True
     threading.Thread(target=portal.serve_forever, daemon=True).start()
-    # redemarrer si le port d'administration change
+    if port != 80:
+        try:
+            redir = ThreadingHTTPServer(("0.0.0.0", 80), Redirect)
+            redir.daemon_threads = True
+            threading.Thread(target=redir.serve_forever, daemon=True).start()
+        except OSError:
+            pass   # port 80 deja pris : pas de redirection
+    # gestion centrale (TL-Manager)
+    from . import central
+    def cm_key(cfg):
+        cm = cfg.get("system central-management")
+        return (cm["status"], cm["port"], tuple(cm["allow"]))
+    cm0 = cm_key(c)
+    try:
+        central.start(c)
+    except Exception as e:
+        txn.log("central : service non demarre (%s)" % e)
+    # redemarrer si le port d'administration ou la gestion centrale change
     def watch():
         while True:
             time.sleep(5)
-            if txn.running().get("system global")["admin-sport"] != port:
+            cur = txn.running()
+            if cur.get("system global")["admin-sport"] != port or cm_key(cur) != cm0:
                 os._exit(0)
     threading.Thread(target=watch, daemon=True).start()
     admin.serve_forever()

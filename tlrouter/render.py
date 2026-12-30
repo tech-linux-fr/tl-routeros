@@ -320,6 +320,10 @@ def nft_ruleset(c, st=None, fastpath=True):
             rules += ["udp dport 53", "tcp dport 53", "udp dport 67", "tcp dport %d" % CAPTIVE_PORT]
         for r in dict.fromkeys(rules):
             w("    iifname %s %s accept" % (nset(q(d) for d in devs), r))
+    # gestion centrale : depuis les adresses de TL-Manager, quelle que soit l'interface (VPN compris)
+    cm = c.get("system central-management")
+    if cm["status"] == "enable" and cm["allow"]:
+        w("    ip saddr %s tcp dport %d accept comment \"tl-manager\"" % (nset(cm["allow"]), cm["port"]))
     # dhcp/dns si un serveur DHCP ecoute sur l'interface
     for _, d in c.items("system dhcp server"):
         if d["status"] == "enable" and d["interface"] in imap:
@@ -475,13 +479,26 @@ def _exempt(items):
     return " ".join(frag)
 
 
+def _snmp_ports(c):
+    hosts = c.get("system snmp")["hosts"]
+    return ["ip saddr %s udp dport 161" % nset(hosts)] if hosts else ["udp dport 161"]
+
+
+def _central_ports(c):
+    cm = c.get("system central-management")
+    if cm["status"] != "enable":
+        return []
+    return ["ip saddr %s tcp dport %d" % (nset(cm["allow"]), cm["port"])] if cm["allow"] else ["tcp dport %d" % cm["port"]]
+
+
 def access_ports(c):
     g = c.get("system global")
     p = {
-        "https": ["tcp dport %d" % g["admin-sport"]],
+        # le port 80 ne fait que rediriger vers l'HTTPS : ouvert avec l'acces https
+        "https": ["tcp dport { 80, %d }" % g["admin-sport"]] if g["admin-sport"] != 80 else ["tcp dport 80"],
         "http": ["tcp dport 80"],
         "ssh": ["tcp dport %d" % g["admin-ssh-port"]],
-        "snmp": ["udp dport 161"],
+        "snmp": _snmp_ports(c),
         "dns": ["meta l4proto { tcp, udp } th dport 53"],
         "dhcp": ["udp dport 67"],
         "ntp": ["udp dport 123"],
@@ -489,6 +506,7 @@ def access_ports(c):
         "wireguard": ["udp dport %d" % w["listen-port"] for _, w in c.items("vpn wireguard")],
         "openvpn": ["%s dport %d" % (s["proto"], s["port"]) for _, s in c.items("vpn openvpn server")],
         "sslvpn": ["tcp dport %d" % c.get("vpn ssl settings")["port"]],
+        "central": _central_ports(c),
     }
     return p
 

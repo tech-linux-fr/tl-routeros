@@ -117,6 +117,42 @@ def validate(c, ports=None, modules=None):
             if not r["mac"] or not r["ip"]:
                 err("%s reserved-address %s : mac et ip obligatoires" % (where, rk))
 
+    # gestion centrale
+    cm = c.get("system central-management")
+    if cm["status"] == "enable":
+        if cm["port"] in (c.get("system global")["admin-sport"], c.get("system global")["admin-ssh-port"], 80):
+            err("central-management : le port %d est deja pris" % cm["port"])
+        if not cm["allow"]:
+            for n, i in ifs.items():
+                if i["role"] == "wan" and "central" in i["allowaccess"]:
+                    err("central-management : ouvert sur le WAN %s sans 'set allow' (adresse de TL-Manager)" % n)
+        else:
+            for a in cm["allow"]:
+                if a.split("/")[0] in ("0.0.0.0",):
+                    err("central-management : 'set allow' trop large (%s)" % a)
+
+    # snmp
+    sn = c.get("system snmp")
+    if sn["status"] == "enable":
+        if sn["version"] == "v2c":
+            comm = dec(sn["community"])
+            if len(comm) < 16 or comm.lower() in ("public", "private"):
+                err("snmp : communaute v2c de 16 caracteres minimum (ni public ni private)")
+            if not sn["hosts"]:
+                err("snmp : en v2c, 'set hosts' est obligatoire (managers autorises)")
+        else:
+            if not sn["user"]:
+                err("snmp : aucun utilisateur v3 ('config user' dans 'config system snmp')")
+            for n, u in sn["user"].items():
+                if len(dec(u["auth-pwd"])) < 12:
+                    err("snmp user %s : mot de passe d'authentification de 12 caracteres minimum" % n)
+                if u["security-level"] == "auth-priv":
+                    pw = dec(u["priv-pwd"])
+                    if len(pw) < 12:
+                        err("snmp user %s : mot de passe de chiffrement de 12 caracteres minimum" % n)
+                    elif pw == dec(u["auth-pwd"]):
+                        err("snmp user %s : les mots de passe d'authentification et de chiffrement doivent differer" % n)
+
     # routes
     for k, r in c.items("router static"):
         if r["blackhole"] == "disable" and not r["gateway"] and not r["device"]:

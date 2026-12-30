@@ -233,7 +233,7 @@ textarea.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;m
 details.sect summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:600;margin:10px 0}
 .card .card{margin-top:12px;background:var(--panel2)}
 
-/* ---- 1.2 : organisation facon FortiGate (sections depliables, onglets, widgets) ---- */
+/* ---- 1.2 : organisation (sections depliables, onglets, widgets) ---- */
 .nav-find{padding:0 12px 8px}
 .nav-find input{padding:7px 10px;font-size:12.5px;background:var(--panel2)}
 .nav-s{display:flex!important;align-items:center;gap:10px;padding:9px 10px!important;margin-top:2px!important;color:var(--text)!important;font-weight:600!important}
@@ -286,7 +286,7 @@ pre.log{max-height:65vh;overflow:auto;font-size:12px}
 @media (max-width:860px){ .wg.wide{grid-column:auto} .tabs{padding:0 12px} .console{padding:10px 12px} }
 .c-ok{background:#22c55e}.c-warn{background:#f59e0b}.c-off{background:#273246}.c-bad{background:#ef4444}.c-rx{background:#22d3ee}.c-tx{background:#a78bfa}
 
-/* ---------- formulaires facon FortiGate ---------- */
+/* ---------- formulaires ---------- */
 .drawer{width:min(660px,100%)}
 fieldset.fsec{border:1px solid var(--line);border-radius:12px;padding:6px 16px 14px;margin:14px 0 0;background:var(--panel2)}
 fieldset.fsec>legend{padding:0 6px;font-size:12px;font-weight:700;color:var(--text);text-transform:uppercase;letter-spacing:.05em}
@@ -337,3 +337,140 @@ input.switch:focus-visible{box-shadow:0 0 0 3px rgba(59,130,246,.35)}
 .picker .pk-list button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:7px 10px;border-radius:6px;font:inherit;cursor:pointer}
 .picker .pk-list button:hover{background:var(--panel2)}
 .picker .pk-none{padding:7px 10px}
+
+/* =====================================================================
+   1.2.2 : habillage "console de pare-feu" (cadre sombre, contenu dense)
+   ===================================================================== */
+:root{
+  --frame:#0f1a2c;--frame2:#16233a;--frame-line:#22324f;--frame-text:#c7d2e4;--frame-muted:#7f90ad;
+  --accent:#3ddc97;--radius:6px;
+}
+[data-theme=light]{
+  --bg:#eef1f5;--panel:#ffffff;--panel2:#f6f8fb;--line:#dfe4ec;--line2:#cdd5e1;--text:#1c2533;--muted:#5b687d;--faint:#8592a6;
+  --input:#ffffff;--shadow:0 1px 2px rgba(16,24,40,.06);
+}
+html,body{font-size:13.5px}
+/* cadre : menu et barre du haut sombres dans les deux themes */
+#app{background:linear-gradient(90deg,var(--frame) 236px,var(--bg) 236px)}
+.side{background:var(--frame);border-right:1px solid var(--frame-line);color:var(--frame-text)}
+.brand{height:52px;padding:0 16px;background:#0b1424;border-bottom:1px solid var(--frame-line)}
+.brand img{width:28px;height:28px}
+.brand b{color:#fff;font-size:14px}
+.brand span{color:var(--frame-muted)}
+.nav-find{padding:10px 12px 6px}
+.nav-find input{background:var(--frame2);border-color:var(--frame-line);color:var(--frame-text);font-size:12.5px;padding:7px 10px}
+.nav-find input::placeholder{color:var(--frame-muted)}
+#nav{padding:4px 0}
+#nav a{border-radius:0;margin:0;padding:8px 16px;color:var(--frame-text);font-weight:500;font-size:13px;border-left:3px solid transparent}
+#nav a:hover{background:var(--frame2);color:#fff}
+#nav a.on{background:rgba(61,220,151,.10);color:#fff;border-left-color:var(--accent)}
+[data-theme=light] #nav a.on{color:#fff}
+#nav svg.i{color:var(--frame-muted)}
+#nav a.on svg.i,#nav a:hover svg.i{color:var(--accent)}
+.side-foot{border-top:1px solid var(--frame-line);color:var(--frame-muted)}
+.side-foot .btn{color:var(--frame-text)}
+.top{height:52px;background:var(--frame);border-bottom:1px solid var(--frame-line);color:var(--frame-text);padding:0 18px}
+.top .crumb,.top .crumb b{color:#fff}
+.top .crumb span{color:var(--frame-muted)}
+.top .icon-btn{color:var(--frame-text)}
+.top .icon-btn:hover{border-color:var(--frame-line);color:#fff}
+.top .cons-btn{color:var(--frame-text);border-color:var(--frame-line)}
+.top .cons-btn:hover{color:#fff;border-color:var(--accent)}
+/* onglets sous la barre */
+.tabs{background:var(--panel);border-bottom:1px solid var(--line);padding:0 18px}
+main{padding:18px}
+/* cartes et widgets : coins nets, en-tete separe */
+.card,.kpi{border-radius:var(--radius);box-shadow:var(--shadow)}
+.card{padding:14px 16px}
+.w{border-radius:var(--radius)!important;box-shadow:var(--shadow)!important;padding:0!important;overflow:hidden}
+.w > .w-h,.w .w-h{margin:0!important;padding:10px 14px!important;border-bottom:1px solid var(--line);background:var(--panel2)}
+.w > .w-h h3,.w .w-h h3{font-size:12.5px;text-transform:none;letter-spacing:0;color:var(--text)}
+.w > .w-b,.w .w-b{padding:12px 14px}
+/* boutons */
+.btn{border-radius:4px;padding:6px 12px;font-size:13px}
+.btn.primary{background:#2f7cf6;border-color:#2f7cf6}
+.btn.small{padding:4px 9px}
+.toolbar{gap:8px}
+.toolbar input{max-width:260px}
+/* tableaux denses */
+table{font-size:13px}
+th{background:var(--panel2);color:var(--muted);font-size:11px;padding:8px 10px;border-bottom:1px solid var(--line2)}
+td{padding:7px 10px}
+tbody tr:nth-child(even) td{background:rgba(127,144,173,.05)}
+tr.click:hover td{background:rgba(47,124,246,.08)!important}
+.card > .tablewrap{margin:0 -16px -14px;border-top:1px solid var(--line)}
+.pill{border-radius:4px;padding:2px 8px;font-size:11.5px}
+/* formulaires : libelle a gauche, champ a droite */
+.drawer{width:min(760px,100%);padding:0;display:flex;flex-direction:column}
+.drawer-h{padding:14px 20px;margin:0;background:var(--frame);color:#fff;align-items:center}
+.drawer-h h2{font-size:15px;color:#fff}
+.drawer-h .icon-btn{color:var(--frame-text)}
+.drawer > div:not(.drawer-h):not(.modal-actions){padding:4px 20px 16px;overflow:auto;flex:1}
+.drawer .modal-actions{padding:12px 20px;border-top:1px solid var(--line);background:var(--panel2);margin:0;position:sticky;bottom:0}
+fieldset.fsec{border-radius:var(--radius);background:var(--panel);padding:4px 16px 12px}
+fieldset.fsec>legend{font-size:11.5px;color:var(--muted)}
+fieldset.fsec > label:not(.lrow),.drawer > div > label{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;align-items:start;margin:10px 0 0}
+fieldset.fsec > label:not(.lrow) > .lt,.drawer > div > label > .lt{padding-top:8px;font-weight:500}
+fieldset.fsec > label:not(.lrow) > :not(.lt){grid-column:2}
+fieldset.fsec > label:not(.lrow) > input,fieldset.fsec > label:not(.lrow) > select,fieldset.fsec > label:not(.lrow) > .seg,
+fieldset.fsec > label:not(.lrow) > .picker,fieldset.fsec > label:not(.lrow) > .chips,fieldset.fsec > label:not(.lrow) > .inline{margin-top:0}
+fieldset.fsec > label.lrow{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;align-items:center;margin:12px 0 0}
+fieldset.fsec > label.lrow > input.switch{justify-self:start}
+fieldset.fsec > label.lrow .hint{font-weight:400}
+fieldset.fsec .grid2{margin-left:218px}
+fieldset.fsec .grid2 > label{display:block}
+fieldset.fsec > .seg{margin:6px 0 0}
+details.sect > label{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px}
+details.sect > label > :not(.lt){grid-column:2}
+@media (max-width:760px){
+  fieldset.fsec > label:not(.lrow),fieldset.fsec > label.lrow,details.sect > label,.drawer > div > label{display:block}
+  fieldset.fsec .grid2{margin-left:0}
+}
+/* menu sombre : sections et sous-menus */
+.nav-s{color:#e6ecf6!important;padding:10px 16px!important;margin:0!important;font-size:13px}
+.nav-s svg.i:last-child{color:var(--frame-muted)}
+.nav-s.cur{background:rgba(255,255,255,.03)}
+.nav-s.cur > svg.i:first-child{color:var(--accent)}
+.nav-sub{margin:0 0 4px 0;border-left:0;padding-left:0;background:rgba(0,0,0,.18)}
+.nav-sub a{padding:7px 16px 7px 44px!important;font-size:12.5px;color:var(--frame-text)!important}
+.nav-sub a.on{color:#fff!important}
+.nav-sub a.off{color:var(--frame-muted)!important}
+.nav-sub .pill.tiny{background:transparent;border-color:var(--frame-line);color:var(--frame-muted)}
+.top .crumb svg.i{color:var(--frame-muted)}
+/* widgets du tableau de bord : en-tete en bandeau, coins nets */
+.wg{border-radius:var(--radius)!important;padding:0!important;overflow:hidden;box-shadow:var(--shadow)!important}
+.wg > .wg-h{margin:0!important;padding:9px 14px!important;background:var(--panel2);border-bottom:1px solid var(--line)}
+.wg > .wg-h h3{font-size:12.5px;text-transform:none;letter-spacing:0;color:var(--text);font-weight:600}
+.wg > .wg-h .wg-a{font-size:12px}
+.wg > :not(.wg-h){margin:12px 14px}
+.tile{border-radius:4px!important}
+fieldset.fsec > label > .seg,details.sect > label > .seg{justify-self:start}
+.picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:38px}
+.picker .tags{display:contents}
+.picker .pk-add{margin-top:0;flex:1;min-width:140px}
+/* historique des commandes : ouvert a la demande, sous la barre du haut, ne masque plus le contenu */
+.cmdlog{left:auto!important;right:16px;top:60px;bottom:auto!important;width:460px;max-width:calc(100vw - 32px)}
+.cmdlog.min{display:none}
+.cmdlog pre{max-height:50vh}
+#logBtn.new{border-color:var(--accent);color:var(--accent)}
+#logBtn.new::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
+/* politiques regroupees par couple d'interfaces, arborescence des interfaces */
+tr.grp td{background:var(--panel2)!important;cursor:pointer;padding:8px 12px!important;border-top:1px solid var(--line2);font-size:12.5px}
+tr.grp td > *{vertical-align:middle}
+tr.grp svg.i{width:14px;height:14px;margin-right:6px;transform:rotate(90deg);transition:transform .15s;color:var(--muted)}
+tr.grp.closed svg.i{transform:none}
+tr.grp .pill.tiny{margin-left:8px}
+tr.sub td:first-child{padding-left:30px}
+tr.sub.d2 td:first-child{padding-left:50px}
+tr.sub.d3 td:first-child{padding-left:70px}
+.tree{color:var(--faint);margin-right:6px;font-family:monospace}
+.toolbar .seg{margin-left:auto}
+.cons-btn.log-btn{font-family:inherit;letter-spacing:0}
+fieldset.fsec > div > label,fieldset.fsec > div > .grid2 > label{display:grid;grid-template-columns:200px 1fr;column-gap:16px;align-items:center}
+fieldset.fsec > div > .grid2{display:block}
+fieldset.fsec > div > label > .hint{grid-column:2}
+@media (max-width:760px){fieldset.fsec > div > label,fieldset.fsec > div > .grid2 > label{display:block}}
+fieldset.fsec > div > .grid2{margin-left:0}
+fieldset.fsec > div > label,fieldset.fsec > div > .grid2 > label{margin-top:10px}
+fieldset.fsec > div > label > .seg{justify-self:start}
+ol.steps{margin:6px 0 12px;padding-left:20px;line-height:1.7}

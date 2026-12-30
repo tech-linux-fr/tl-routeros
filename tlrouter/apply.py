@@ -731,8 +731,14 @@ def apply_system(c):
             "KbdInteractiveAuthentication no\nAllowGroups tlradmin\nClientAliveInterval 30\n"
             "ClientAliveCountMax 4\nMaxAuthTries 4\nLoginGraceTime 30\nMaxStartups 10:30:60\n"
             "AllowTcpForwarding no\nAllowAgentForwarding no\nX11Forwarding no\nPermitTunnel no\n"
+            "KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org\n"
+            "Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com\n"
+            "MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com\n"
+            "HostKeyAlgorithms ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256\n"
+            "PermitEmptyPasswords no\nPermitUserEnvironment no\nMaxSessions 4\n"
             "Subsystem sftp internal-sftp\n"
-            "Match Group tlradmin\n    ForceCommand /usr/bin/tlrsh\n" % g["admin-ssh-port"])
+            "%s"
+            "Match Group tlradmin\n    ForceCommand /usr/bin/tlrsh\n" % (g["admin-ssh-port"], _ssh_allow(c)))
     changed = write_file("/etc/ssh/sshd_config.d/tlrouter.conf", sshd)
     main = rp("/etc/ssh/sshd_config")
     if not DRY["on"] and os.path.exists(main):
@@ -741,6 +747,11 @@ def apply_system(c):
         if "Include /etc/ssh/sshd_config.d/*.conf" not in txt:
             write_file("/etc/ssh/sshd_config", "Include /etc/ssh/sshd_config.d/*.conf\n" + txt)
             changed = True
+    if changed and not DRY["on"] and shutil.which("sshd"):
+        # algorithmes inconnus de cette version d'OpenSSH : sshd refuserait de demarrer, on retire ces lignes
+        if subprocess.run(["sshd", "-t"], capture_output=True).returncode != 0:
+            sshd = "".join(l + "\n" for l in sshd.splitlines() if not l.startswith(("KexAlgorithms", "Ciphers", "MACs", "HostKeyAlgorithms")))
+            write_file("/etc/ssh/sshd_config.d/tlrouter.conf", sshd)
     if changed:
         service("sshd", "restart")
     # NTP (chrony)
@@ -765,16 +776,44 @@ def apply_system(c):
     # SNMP
     sn = c.get("system snmp")
     if sn["status"] == "enable":
-        comm = dec(sn["community"]) or "public"
-        txt = "# genere par TL-RouterOS\nagentAddress udp:161\n"
-        for h in sn["hosts"] or ["0.0.0.0/0"]:
-            txt += "rocommunity %s %s\n" % (comm, h)
-        txt += "sysLocation %s\nsysContact %s\nsysName %s\n" % (sn["location"], sn["contact"], g["hostname"])
+        txt = snmpd_conf(sn, g["hostname"])
         if write_file("/etc/snmp/snmpd.conf", txt, 0o600):
             service("snmpd", "restart")
     else:
         service("snmpd", "stop") if os.path.exists("/etc/snmp/snmpd.conf") else None
     apply_admins(c)
+
+
+def _ssh_allow(c):
+    """AllowUsers : un administrateur avec 'trusthost' ne se connecte en SSH que depuis ces reseaux (comme sur le web)"""
+    allow = []
+    for name, a in c.items("system admin"):
+        allow += ["%s@%s" % (name, n) for n in a["trusthost"]] if a["trusthost"] else [name]
+    return ("AllowUsers %s\n" % " ".join(allow)) if allow else ""
+
+
+def _snmp_txt(v):
+    """valeur sure pour snmpd.conf : sans saut de ligne ni guillemet"""
+    return re.sub(r'[\r\n"\\]', " ", str(v)).strip()
+
+
+def snmpd_conf(sn, hostname):
+    txt = "# genere par TL-RouterOS\nagentAddress udp:161\n"
+    txt += "view tlr-tout included .1\n"
+    if sn["version"] == "v2c":
+        comm = _snmp_txt(dec(sn["community"]))
+        for h in sn["hosts"]:
+            txt += "rocommunity %s %s -V tlr-tout\n" % (comm, h)
+    else:
+        for name, u in sn["user"].items():
+            auth = {"sha256": "SHA-256", "sha512": "SHA-512"}[u["auth-proto"]]
+            line = 'createUser %s %s "%s"' % (name, auth, _snmp_txt(dec(u["auth-pwd"])))
+            if u["security-level"] == "auth-priv":
+                line += ' AES "%s"' % _snmp_txt(dec(u["priv-pwd"]))
+            txt += line + "\n"
+            txt += "rouser -s usm %s %s -V tlr-tout\n" % (name, "priv" if u["security-level"] == "auth-priv" else "auth")
+    txt += "sysLocation %s\nsysContact %s\nsysName %s\n" % (_snmp_txt(sn["location"]), _snmp_txt(sn["contact"]), hostname)
+    return txt
 
 
 def apply_admins(c):

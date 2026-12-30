@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import re
+import hmac
 import shutil
 import subprocess
 
@@ -106,7 +107,7 @@ def check_password(plain, hashed):
     salt = hashed.split("$")[2]
     r = subprocess.run(["openssl", "passwd", "-6", "-salt", salt, "-stdin"], input=plain + "\n",
                        capture_output=True, text=True)
-    return r.returncode == 0 and r.stdout.strip() == hashed
+    return r.returncode == 0 and hmac.compare_digest(r.stdout.strip(), hashed)
 
 
 def enc(plain):
@@ -324,7 +325,11 @@ class Config:
         d = json.loads(text)
         if "config" not in d:
             raise ConfError("fichier de config TL-RouterOS invalide")
-        return cls(d["config"])
+        conf = d["config"]
+        sn = conf.get("system snmp") if isinstance(conf, dict) else None
+        if isinstance(sn, dict) and sn.get("community") and "version" not in sn:
+            sn["version"] = "v2c"       # 1.2.1 et avant : SNMP v2c seulement
+        return cls(conf)
 
     @classmethod
     def load(cls, path=CONFIG):

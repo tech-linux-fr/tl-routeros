@@ -2,9 +2,23 @@
 
 Numérotation **1.V.C** : V change avec les nouvelles fonctions, C avec les correctifs (sécurité et bugs).
 
+## 1.2.2
+
+Interface web retravaillée, gestion par TL-Manager, SNMPv3, durcissement.
+
+- **Interface** : menu et barre du haut sombres, formulaires alignés (libellé à gauche, champ à droite), tableaux plus denses, thèmes clair et sombre.
+- **Politiques** : vue « Par interfaces », les règles sont regroupées par couple entrée → sortie, chaque groupe se replie.
+- **Interfaces** : bouton « Nouvelle interface » (VLAN, agrégat LACP, pont, boucle locale) ; chaque VLAN s'affiche sous son port, les membres sous leur agrégat.
+- **DHCP** : plage proposée dès qu'on choisit l'interface, formulaire aligné, choix en double retirés.
+- **Historique des commandes** : bouton « Historique » en haut, il ne couvre plus la page.
+- **http → https** : le port 80 redirige vers l'interface HTTPS.
+- **TL-Manager** : gestion centrale (protocole central v1, comme TL-SwitchOS) sur le port 2507, appairage par code à 6 chiffres, certificat client épinglé ; `execute central status | accept <code> | forget`, accès « central » par interface.
+- **SNMP** : SNMPv3 par défaut (SHA-256/512, AES), utilisateurs dans `config system snmp` > `config user` ; v2c seulement avec une communauté de 16 caractères et des managers déclarés. Une ancienne config v2c doit passer `set version v2c`.
+- **Sécurité** : connexion web en temps constant (pas de devinette des comptes), verrouillage par adresse et par compte, 20 sessions au plus ; TLS 1.2+ avec suites AEAD/PFS seulement, poignée de main dans le fil du client (un client muet ne bloque plus l'interface) ; SSH limité aux algorithmes modernes et aux réseaux `trusthost` de chaque administrateur.
+
 ## 1.2.1
 
-Interface web plus simple, façon FortiGate.
+Interface web plus simple.
 
 - **Formulaires en sections** (Général, Adressage, Accès administratif…), libellés et valeurs en français, interrupteurs et boutons à choix au lieu des listes brutes ; options rares rangées dans « Options avancées ».
 - **DHCP dans la fiche de l'interface** : Aucun, Serveur DHCP (plage proposée d'après l'adresse) ou Relais DHCP.
@@ -56,5 +70,5 @@ Première version de TL-RouterOS, routeur et pare-feu basé sur Alpine Linux (ti
 - **Services** : DNS (relais et zones locales), serveur et relais DHCP, DDNS intégré (Cloudflare, OVH, DuckDNS, No-IP, DynDNS), NTP, SNMP, syslog, sauvegarde automatique.
 - **VPN** (modules) : WireGuard, OpenVPN, SSL VPN, IPsec (strongSwan, IKEv2, utilisateurs EAP).
 - **Portail captif** par interface, comptes locaux, RADIUS et LDAP.
-- **Administration** : CLI à la façon FortiOS (SSH et console série), interface web HTTPS, validation avec retour arrière automatique (`execute confirm`).
+- **Administration** : CLI config / edit / set (SSH et console série), interface web HTTPS, validation avec retour arrière automatique (`execute confirm`).
 - **Installation** : ISO BIOS/UEFI avec installateur, ou sur une Alpine existante ; mises à jour par le dépôt apk signé (`execute update now`).

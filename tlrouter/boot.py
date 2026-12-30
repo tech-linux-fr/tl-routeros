@@ -9,6 +9,24 @@ from . import txn
 from .model import PORTS, ETC, RUN, Config, ConfError, discover_nics, factory, load_ports
 
 
+def migrate(cfg):
+    """mises a niveau de la config entre versions"""
+    sn = cfg.data.get("system snmp")
+    if sn and sn.get("version") == "v2c" and sn.get("status") == "enable":
+        txn.log("SNMP : v2c (communaute en clair) toujours active, passer en v3 conseille")
+
+
+def soften(cfg, errors):
+    """desactive les seules fonctions annexes en erreur ; True si quelque chose a change"""
+    changed = False
+    for path, word in (("system snmp", "snmp"), ("system central-management", "central-management")):
+        if word in errors and cfg.data.get(path, {}).get("status") == "enable":
+            cfg.data[path]["status"] = "disable"
+            txn.log("%s desactive au demarrage : config refusee (%s)" % (path, word))
+            changed = True
+    return changed
+
+
 def assign_ports(reset=False, verbose=False):
     """Fige l'ordre des cartes : port1..portN (par MAC). Les nouvelles cartes
     prennent les numeros suivants, les absentes gardent leur numero."""
@@ -51,9 +69,17 @@ def boot():
         cfg = factory()
         cfg.save()
         txn.log("aucune config : config d'usine")
+    migrate(cfg)
     try:
         txn.commit(cfg, remote=False, out=lambda m: txn.log(m))
     except Exception as e:
+        # une fonction annexe devenue plus stricte (SNMP, gestion centrale) ne doit pas faire perdre toute la config
+        if soften(cfg, str(e)):
+            try:
+                txn.commit(cfg, remote=False, out=lambda m: txn.log(m))
+                return 0
+            except Exception as e2:
+                e = e2
         txn.log("config en erreur au demarrage (%s) : config d'usine en secours" % e)
         txn.commit(factory(), remote=False, out=lambda m: txn.log(m))
     return 0

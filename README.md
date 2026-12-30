@@ -2,7 +2,7 @@
 
 **Un PC ou une VM à plusieurs ports Ethernet devient un routeur pare-feu complet, sur moins de 1 Go de disque.**
 
-TL-RouterOS repose sur Alpine Linux. Le routage, le filtrage et le NAT se font dans le noyau (nftables, flowtables) : rien ne passe par un programme en espace utilisateur sur le chemin des paquets. On l'administre avec une CLI façon FortiOS en SSH ou en console série, ou depuis une interface web HTTPS.
+TL-RouterOS repose sur Alpine Linux. Le routage, le filtrage et le NAT se font dans le noyau (nftables, flowtables) : rien ne passe par un programme en espace utilisateur sur le chemin des paquets. On l'administre avec une CLI config / edit / set en SSH ou en console série, ou depuis une interface web HTTPS.
 
 ## Fonctions
 
@@ -139,7 +139,7 @@ tlrouter/          moteur (Python 3, bibliotheque standard uniquement)
   render.py        config -> nftables, dnsmasq, routes, WireGuard, OpenVPN, strongSwan
   apply.py         application differentielle sur le systeme
   txn.py           confirmation et retour arriere
-  cli.py           CLI facon FortiOS        status.py / execute.py : get, diagnose, execute
+  cli.py           CLI config/edit/set        status.py / execute.py : get, diagnose, execute
   guard.py         gardien : bascule WAN, DDNS, FQDN, clients DHCP/PPPoE, sauvegarde auto,
                    telechargement des listes, du filtrage DNS et des regles IPS
   security.py      listes de blocage, filtrage DNS, regles et config Suricata
