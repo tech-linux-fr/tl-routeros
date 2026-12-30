@@ -301,11 +301,8 @@ class Admin(BaseHTTPRequestHandler):
                 SESSIONS.pop(sid, None)
                 return None, None
             s["seen"] = time.time()
-        # une requete authentifiee = l'acces tient : confirmer la modif de cette session
-        p = txn.pending()
-        if p and s.get("pending") == p.get("token"):
-            txn.confirm()
-            s["pending"] = None
+        # pas de confirmation implicite : une modification faite par le web n'est gardee que par le
+        # bouton « Confirmer » (en haut a droite) ; sinon retour arriere a la fin du delai
         return sid, s
 
     def need(self, write=False):
@@ -472,6 +469,8 @@ class Admin(BaseHTTPRequestHandler):
         p = txn.pending()
         if sess.my_pending:
             s["pending"] = sess.my_pending
+        out = ["Applique, a confirmer en haut a droite (sinon retour arriere dans %d s)." % max(0, int(p["deadline"] - time.time()))
+               if str(l).startswith("Applique. Confirme automatiquement") and p else l for l in out]
         return self.send(200, {"out": out, "errors": errors,
                                "pending": max(0, int(p["deadline"] - time.time())) if p else None})
 

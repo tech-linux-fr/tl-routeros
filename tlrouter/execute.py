@@ -27,8 +27,28 @@ WORDS = {
     "security": "security update (listes de blocage, filtrage DNS, regles IPS) | unban <ip|all>",
     "update": "update check | update now (mise a jour du systeme)",
     "date": "afficher la date",
+    "start-shell": "shell Alpine root (si 'config system global' > 'set admin-shell enable')",
     "central": "central status | accept <code> | forget (gestion par TL-Manager)",
 }
+
+
+def start_shell(s):
+    """shell Alpine root : super_admin, desactive d'usine, terminal reel seulement, journalise"""
+    from .cli import CliError
+    s.need_admin()
+    if s.cfg.get("system global")["admin-shell"] != "enable":
+        raise CliError("shell desactive : 'config system global' > 'set admin-shell enable' > 'end' (a reserver au depannage)")
+    if not (os.isatty(0) and os.isatty(1)):
+        raise CliError("start-shell demande un terminal (SSH ou console), pas l'interface web ni TL-Manager")
+    origin = os.environ.get("SSH_CONNECTION", "console").split(" ")[0]
+    txn.log("shell : %s ouvre un shell root depuis %s" % (s.user, origin))
+    s.out("Shell Alpine root : les changements faits ici ne passent pas par la config TL-RouterOS.")
+    s.out("Tapez 'exit' pour revenir a la CLI.")
+    env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "TERM": os.environ.get("TERM", "vt100"),
+           "PS1": "[shell] \\h:\\w# ", "USER": "root", "LOGNAME": "root", "SHELL": "/bin/ash"}
+    sh = "/bin/ash" if os.path.exists("/bin/ash") else "/bin/sh"
+    subprocess.run([sh, "-l"], env=env, cwd="/root" if os.path.isdir("/root") else "/")
+    txn.log("shell : %s a ferme le shell root" % s.user)
 
 
 def completions(done):
@@ -192,6 +212,8 @@ def run(s, args):
             s.out("debanni" if r.returncode == 0 else (r.stderr.strip() or "introuvable"))
         else:
             raise CliError(WORDS[w])
+    elif w == "start-shell":
+        start_shell(s)
     elif w == "central":
         from . import central
         sub = rest[0] if rest else "status"

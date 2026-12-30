@@ -209,7 +209,10 @@ class Session:
             c = match(cmd, choices)
             getattr(self, "c_" + c)(toks[1:])
             return True
-        c = match(cmd, ["config", "show", "get", "execute", "diagnose", "exit", "quit"])
+        c = match(cmd, ["config", "show", "get", "execute", "diagnose", "start-shell", "exit", "quit"])
+        if c == "start-shell":
+            from . import execute
+            return execute.start_shell(self) or True
         if c in ("exit", "quit"):
             return False
         getattr(self, "top_" + c)(toks[1:])
@@ -596,7 +599,7 @@ class Session:
 
 CMD_HELP = {
     "config": "entrer dans un bloc de configuration", "show": "afficher la configuration",
-    "get": "afficher l'etat ou les valeurs", "execute": "actions (ping, reboot, sauvegarde...)",
+    "get": "afficher l'etat ou les valeurs", "execute": "actions (ping, reboot, sauvegarde...)", "start-shell": "shell Alpine (root), si 'set admin-shell enable'",
     "diagnose": "diagnostic (sessions, capture...)", "exit": "quitter",
     "edit": "ouvrir ou creer une entree", "delete": "supprimer une entree", "move": "deplacer (ordre)",
     "rename": "renommer", "clone": "dupliquer", "purge": "tout supprimer", "set": "regler un champ",

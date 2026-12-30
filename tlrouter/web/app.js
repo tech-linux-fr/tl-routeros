@@ -105,7 +105,7 @@ async function sendCmds(lines, okMsg) {
     const r = await api("/api/cli", { lines });
     if (r.errors && r.errors.length) { toast(r.errors.join(" | "), true); if (r.out && r.out.length) logCmds(r.out.map((x) => "# " + x)); return false; }
     if (r.out && r.out.length) logCmds(r.out.map((x) => "# " + x));
-    toast(okMsg || (r.pending ? "Appliqué. Confirmé à ta prochaine action (sinon retour arrière dans " + r.pending + " s)." : "Appliqué et enregistré"));
+    toast(okMsg || (r.pending ? "Appliqué. Cliquez sur « Confirmer » en haut à droite pour le garder (sinon retour arrière dans " + r.pending + " s)." : "Appliqué et enregistré"));
     await reload();
     return true;
   } catch (e) { toast(e.message, true); return false; }
@@ -252,6 +252,7 @@ const SHOWIF = {
 /* ---------- libelles et presentation ---------- */
 /* libelle d'un champ : par table ("table.champ") puis commun ; sinon le nom CLI mis en forme */
 const LBL = {
+  "admin-shell": "Shell Alpine (start-shell)",
   "system central-management.status": "Gestion par TL-Manager", "system snmp.user": "Utilisateurs SNMPv3", location: "Emplacement",
   "system snmp.status": "Agent SNMP", "system central-management.port": "Port", allow: "Adresses autorisées",
   "system interface.interface": "Interface parente", "system interface.vlanid": "Numéro de VLAN",
@@ -1281,7 +1282,7 @@ function openConsole(prefill) {
 function pendingBar() {
   const p = ST && ST.pending;
   for (const id of ["#rb", "#rbOk", "#rbNo"]) $(id).classList.toggle("hidden", !p);
-  if (p) $("#rb").textContent = "Retour arrière dans " + p + " s";
+  if (p) $("#rb").textContent = "Non confirmé : retour arrière dans " + p + " s";
 }
 async function poll() {
   try {
@@ -1335,7 +1336,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelector(".cmdlog-h").onclick = togLog; $("#logBtn").onclick = togLog;
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeDrawer(); });
   $("#logout").onclick = async () => { await api("/api/logout", {}); location.reload(); };
-  $("#rbOk").onclick = async () => { await api("/api/confirm", {}); toast("Modification gardée"); poll(); };
+  $("#rbOk").onclick = async () => { await api("/api/confirm", {}); toast("Modifications confirmées et enregistrées"); poll(); };
   $("#rbNo").onclick = async () => { await api("/api/rollback", {}); toast("Modification annulée"); reload(); };
   $("#loginForm").onsubmit = async (e) => {
     e.preventDefault(); $("#loginErr").textContent = "";

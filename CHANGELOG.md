@@ -10,10 +10,12 @@ Interface web retravaillée, gestion par TL-Manager, SNMPv3, durcissement.
 - **Politiques** : vue « Par interfaces », les règles sont regroupées par couple entrée → sortie, chaque groupe se replie.
 - **Interfaces** : bouton « Nouvelle interface » (VLAN, agrégat LACP, pont, boucle locale) ; chaque VLAN s'affiche sous son port, les membres sous leur agrégat.
 - **DHCP** : plage proposée dès qu'on choisit l'interface, formulaire aligné, choix en double retirés.
+- **Retour arrière (web)** : une modification faite dans l'interface web n'est gardée qu'avec le bouton « Confirmer » en haut à droite ; sinon elle est annulée à la fin du délai (300 s par défaut). Plus de confirmation implicite au clic suivant.
 - **Historique des commandes** : bouton « Historique » en haut, il ne couvre plus la page.
 - **http → https** : le port 80 redirige vers l'interface HTTPS.
 - **TL-Manager** : gestion centrale (protocole central v1, comme TL-SwitchOS) sur le port 2507, appairage par code à 6 chiffres, certificat client épinglé ; `execute central status | accept <code> | forget`, accès « central » par interface.
 - **SNMP** : SNMPv3 par défaut (SHA-256/512, AES), utilisateurs dans `config system snmp` > `config user` ; v2c seulement avec une communauté de 16 caractères et des managers déclarés. Une ancienne config v2c doit passer `set version v2c`.
+- **Shell Alpine** : `start-shell` (ou `execute start-shell`) ouvre un shell root en SSH ou en console, pour les super_admin, une fois `config system global` > `set admin-shell enable` ; désactivé d'usine, refusé depuis l'interface web et TL-Manager, ouverture et fermeture journalisées.
 - **Sécurité** : connexion web en temps constant (pas de devinette des comptes), verrouillage par adresse et par compte, 20 sessions au plus ; TLS 1.2+ avec suites AEAD/PFS seulement, poignée de main dans le fil du client (un client muet ne bloque plus l'interface) ; SSH limité aux algorithmes modernes et aux réseaux `trusthost` de chaque administrateur.
 
 ## 1.2.1

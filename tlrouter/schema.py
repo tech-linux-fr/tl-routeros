@@ -129,6 +129,7 @@ SCHEMA = {
             "admin-sport": F("int", 443, "port HTTPS de l'administration", min=1, max=65535),
             "admin-ssh-port": F("int", 22, "port SSH", min=1, max=65535),
             "admintimeout": F("int", 15, "deconnexion apres N minutes d'inactivite", min=1, max=480),
+            "admin-shell": BOOL("disable", "autoriser 'start-shell' (shell Alpine root) pour les super_admin, en SSH et console"),
             "admin-lockout-threshold": F("int", 5, "echecs avant blocage", min=1, max=20),
             "rollback-timeout": F("int", 300, "secondes avant retour arriere si une modif n'est pas confirmee (0 = jamais)", min=0, max=3600),
             "language": ENUM(["french", "english"]),
