@@ -23,6 +23,21 @@ def _json(cmd):
         return []
 
 
+def _bypass_line():
+    try:
+        from . import hardware
+        from .modules import installed
+        if "bypass" not in installed():
+            return "Bypass: module non installe"
+        name = hardware.detect()
+        if not name:
+            return "Bypass: aucun (materiel sans relais reconnu)"
+        st = hardware.bypass_state(name)
+        return "Bypass: %s (%s)" % (", ".join("%s %s" % kv for kv in st.items()), hardware.PROFILES[name]["desc"])
+    except Exception as e:
+        return "Bypass: ? (%s)" % e
+
+
 def get_status(c):
     from .cli import VERSION
     g = c.get("system global")
@@ -57,6 +72,7 @@ def get_status(c):
         "Ports physiques: %d" % len(load_ports()),
         "Modules: %s" % (" ".join(installed()) or "aucun"),
         "Acceleration: %s" % g["fastpath"],
+        _bypass_line(),
         "Modification en attente: %s" % ("oui, retour arriere dans %d s" % max(0, p["deadline"] - time.time()) if p else "non"),
     ]
 

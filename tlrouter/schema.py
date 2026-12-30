@@ -263,6 +263,14 @@ SCHEMA = {
             "remote-auth": BOOL("disable", "authentifier par RADIUS/LDAP"),
         },
     },
+    "system bypass": {
+        "kind": S, "module": "bypass", "help": "relais de bypass des boitiers reseau reconnus (ex. IBASE IB831 / SG250E : port3 <-> port4)",
+        "fields": {
+            "mode": ENUM(["normal", "bypass"], help="normal = le routeur filtre ; bypass = les deux ports de la paire sont relies directement"),
+            "watchdog": BOOL("disable", "chien de garde materiel : si le routeur se bloque, il redemarre (bypass pendant le redemarrage)"),
+            "watchdog-timeout": F("int", 60, "secondes sans reponse avant redemarrage", min=10, max=255),
+        },
+    },
     "system central-management": {
         "kind": S, "help": "gestion par TL-Manager (port dedie, appairage par code, certificat client epingle)",
         "fields": {
@@ -650,6 +658,7 @@ MODULES = {
     "snmp": {"apk": ["net-snmp"], "desc": "Agent SNMP"},
     "frr": {"apk": ["frr"], "desc": "Routage dynamique OSPF / BGP (FRRouting)"},
     "vrrp": {"apk": ["keepalived"], "desc": "Haute disponibilite VRRP (keepalived)"},
+    "bypass": {"apk": [], "desc": "Relais de bypass et chien de garde (IBASE IB831 / SG250E)"},
     "ips": {"apk": ["suricata"], "desc": "IPS/IDS Suricata (1,5 Go de RAM minimum)", "min-ram-mb": 1536},
 }
 

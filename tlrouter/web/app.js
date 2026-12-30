@@ -119,7 +119,7 @@ const MENU = [
     ["dash-sec", "Sécurité", [["dash-sec", "Sécurité"]]],
     ["dash-net", "Réseau", [["dash-net", "Interfaces"], ["routes", "Routage"], ["leases", "Baux DHCP"]]]]],
   ["Réseau", "net", [
-    ["p-if", "Interfaces", [["system interface", "Interfaces"], ["system zone", "Zones"]]],
+    ["p-if", "Interfaces", [["system interface", "Interfaces"], ["system zone", "Zones"], ["system bypass", "Bypass"]]],
     ["p-dhcp", "DHCP", [["system dhcp server", "Serveurs DHCP"], ["leases", "Baux"]]],
     ["p-dns", "DNS", [["system dns", "Paramètres"], ["system dns-server", "Serveur DNS"], ["system dns-database", "Noms locaux"], ["system ddns", "DNS dynamique"]]],
     ["p-route", "Routage", [["router static", "Routes statiques"], ["router policy", "Routage par politique"], ["routes", "Table de routage"]]],
@@ -252,7 +252,7 @@ const SHOWIF = {
 /* ---------- libelles et presentation ---------- */
 /* libelle d'un champ : par table ("table.champ") puis commun ; sinon le nom CLI mis en forme */
 const LBL = {
-  "admin-shell": "Shell Alpine (start-shell)",
+  "admin-shell": "Shell Alpine (start-shell)", "system bypass.mode": "Relais", "system bypass.watchdog": "Chien de garde", "watchdog-timeout": "Délai du chien de garde (s)",
   "system central-management.status": "Gestion par TL-Manager", "system snmp.user": "Utilisateurs SNMPv3", location: "Emplacement",
   "system snmp.status": "Agent SNMP", "system central-management.port": "Port", allow: "Adresses autorisées",
   "system interface.interface": "Interface parente", "system interface.vlanid": "Numéro de VLAN",
@@ -304,6 +304,7 @@ const VAL = {
   action: { accept: "Accepter", deny: "Refuser" },
   logtraffic: { disable: "Non", all: "Tout le trafic" },
   status: { enable: "Activé", disable: "Désactivé" },
+  "system bypass.mode": { normal: "Normal (filtré)", bypass: "Bypass (ports reliés)" },
   version: { v3: "v3 (recommandé)", v2c: "v2c (ancien, en clair)" },
   "security-level": { "auth-priv": "Authentification et chiffrement", "auth-no-priv": "Authentification seule" },
   "auth-proto": { sha256: "SHA-256", sha512: "SHA-512" }, "priv-proto": { aes: "AES-128" },
@@ -698,6 +699,7 @@ function editEntry(path, key, preset) {
   }
   body.append(form.el);
   if (dh) { const adv = form.el.querySelector(":scope > details.sect"); form.el.insertBefore(dh.el, adv || null); }
+  if (path === "system interface" && !isNew) body.append(ifaceChildren(key));
   body.append(h("details", { class: "sect" }, h("summary", {}, "Commandes CLI"), prev));
   const acts = [h("button", { class: "btn", type: "button", onclick: closeDrawer }, "Fermer")];
   if (isAdmin()) acts.push(h("button", { class: "btn primary", type: "button", onclick: async () => { if (await sendCmds(lines())) closeDrawer(); } }, "Appliquer"));
@@ -918,6 +920,18 @@ function ifaceWizard() {
   openDrawer("Nouvelle interface", h("div", {}, h("p", { class: "muted" }, "Les ports physiques existent déjà : cliquez dessus dans la liste pour les régler."), body),
     [h("button", { class: "btn", type: "button", onclick: closeDrawer }, "Fermer")]);
 }
+/* fiche d'un port ou d'un agregat : ce qui y est rattache, et ajout direct d'un VLAN */
+function ifaceChildren(name) {
+  const all = CFG["system interface"] || {};
+  const vl = Object.entries(all).filter(([, e]) => e.type === "vlan" && e.interface === name);
+  const agg = Object.entries(all).find(([, e]) => ["aggregate", "switch"].includes(e.type) && (e.member || []).includes(name));
+  const vlanPre = IF_KINDS[0][4];
+  return h("fieldset", { class: "fsec keep" }, h("legend", {}, "Rattaché à ce port"),
+    agg ? h("p", { class: "hint" }, "Membre de l'agrégat ", h("a", { onclick: () => editEntry("system interface", agg[0]) }, agg[0]), " : l'adressage se règle sur l'agrégat.") : null,
+    vl.length ? h("div", { class: "chips" }, vl.map(([k, e]) => h("button", { class: "btn small", type: "button", onclick: () => editEntry("system interface", k) }, k + " (VLAN " + e.vlanid + ")"))) : h("p", { class: "hint" }, "Aucun VLAN sur ce port."),
+    isAdmin() ? h("div", {}, h("button", { class: "btn small primary", type: "button", onclick: () => { closeDrawer(); editEntry("system interface", null, { ...vlanPre, type: "vlan", interface: name, _title: "Nouveau VLAN sur " + ifLabel(name) }); } }, icon("plus"), "Ajouter un VLAN sur ce port")) : null);
+}
+
 /* ordre d'affichage des interfaces : chaque VLAN sous son parent, les membres sous leur agregat ou pont */
 function ifaceOrder(rows) {
   const E = Object.fromEntries(rows), out = [], seen = new Set();
@@ -934,7 +948,16 @@ function ifaceOrder(rows) {
   return out;
 }
 
-const WIZARDS = { "vpn ipsec phase1-interface": ["Assistant IPsec", ipsecWizard], "system interface": ["Nouvelle interface", ifaceWizard] };
+const WIZARDS = { "vpn ipsec phase1-interface": ["Assistant IPsec", ipsecWizard], "system interface": ["Ajouter : VLAN, agrégat LACP, pont…", ifaceWizard] };
+
+/* ---------- bypass : etat reel du relais ---------- */
+function bypassPanel() {
+  const pre = h("pre", { class: "preview" }, "…");
+  api("/api/cli", { lines: ["get system status"] }).then((r) => { pre.textContent = (r.out || []).filter((l) => l.startsWith("Bypass")).join("\n") || "?"; }).catch((e) => { pre.textContent = e.message; });
+  return h("div", { class: "card" }, h("h3", {}, "État du relais"),
+    h("p", { class: "muted" }, "En mode bypass, les deux ports de la paire sont reliés électriquement : le trafic passe sans être filtré. Hors tension, et pendant un redémarrage, le relais est toujours en bypass. Ne branchez pas les deux ports de la paire sur le même switch."),
+    pre);
+}
 
 /* ---------- gestion centrale : etat et appairage avec TL-Manager ---------- */
 function centralPanel() {
@@ -973,6 +996,7 @@ function tableView(path) {
       isAdmin() ? h("div", { class: "modal-actions" }, h("button", { class: "btn primary", type: "button", onclick: () => sendCmds(cmds()) }, "Appliquer")) : null);
     main.append(card);
     if (path === "system central-management") main.append(centralPanel());
+    if (path === "system bypass") main.append(bypassPanel());
     return;
   }
   const rows = Object.entries(CFG[path] || {});
@@ -1023,7 +1047,7 @@ function tableView(path) {
   main.append(h("div", { class: "card" },
     h("div", { class: "toolbar" }, search,
       isAdmin() && WIZARDS[path] ? h("button", { class: "btn primary", type: "button", onclick: WIZARDS[path][1] }, icon("plus"), WIZARDS[path][0]) : null,
-      isAdmin() ? h("button", { class: "btn" + (WIZARDS[path] ? "" : " primary"), type: "button", onclick: () => editEntry(path, null) }, WIZARDS[path] ? "Création manuelle" : "Créer") : null,
+      isAdmin() && path !== "system interface" ? h("button", { class: "btn" + (WIZARDS[path] ? "" : " primary"), type: "button", onclick: () => editEntry(path, null) }, WIZARDS[path] ? "Création manuelle" : "Créer") : null,
       isPol ? segmented("pol-vue", [["groupes", "Par interfaces"], ["liste", "Liste"]], grouped ? "groupes" : "liste", (val) => {
         grouped = val === "groupes"; localStorage.setItem("tlr-pol-vue", val); draw(); }) : null,
       h("span", { class: "muted" }, rows.length + " entrée(s)")),
@@ -1148,11 +1172,17 @@ function dashSecView() {
 function dashNetView() {
   const main = $("#main");
   if (!ST) return;
+  const byName = Object.fromEntries(ST.interfaces.map((i) => [i.name, i]));
+  const tree = ifaceOrder(Object.entries(CFG["system interface"] || {}));
+  const rows = [...tree.map(([k, , d]) => [byName[k], d]).filter(([i]) => i), ...ST.interfaces.filter((i) => !(CFG["system interface"] || {})[i.name]).map((i) => [i, 0])];
+  main.append(h("div", { class: "toolbar" },
+    isAdmin() ? h("button", { class: "btn primary", type: "button", onclick: ifaceWizard }, icon("plus"), "Ajouter : VLAN, agrégat LACP, pont…") : null,
+    h("button", { class: "btn", type: "button", onclick: () => go("p-if") }, "Configurer les interfaces")));
   main.append(widget("Interfaces", h("div", { class: "tablewrap" }, h("table", {},
     h("thead", {}, h("tr", {}, ["Nom", "Rôle", "Adresse", "Lien", "Reçu", "Envoyé", "Débit ↓", "Débit ↑"].map((x) => h("th", {}, x)))),
-    h("tbody", {}, ST.interfaces.map((i) => h("tr", { class: "click", onclick: () => { if (CFG["system interface"][i.name]) editEntry("system interface", i.name); } },
-      h("td", {}, h("span", { class: "dot " + (i.link ? "ok" : i.status === "down" ? "" : "off") }), " ", h("b", {}, i.name), i.alias ? " " + i.alias : ""),
-      h("td", {}, i.role), h("td", { class: "mono" }, i.addr.join(" ")), h("td", {}, i.link ? (i.speed > 0 ? i.speed + " Mb/s" : "oui") : "non"),
+    h("tbody", {}, rows.map(([i, depth]) => h("tr", { class: "click" + (depth ? " sub d" + Math.min(depth, 3) : ""), onclick: () => { if (CFG["system interface"][i.name]) editEntry("system interface", i.name); } },
+      h("td", {}, depth ? h("span", { class: "tree" }, "└") : null, h("span", { class: "dot " + (i.link ? "ok" : i.status === "down" ? "" : "off") }), " ", h("b", {}, i.name), i.alias ? " " + i.alias : ""),
+      h("td", {}, cellFor("system interface", "role", null, i.role)), h("td", { class: "mono" }, i.addr.join(" ")), h("td", {}, i.link ? (i.speed > 0 ? i.speed + " Mb/s" : "oui") : "non"),
       h("td", { class: "num" }, fmtBytes(i.rx)), h("td", { class: "num" }, fmtBytes(i.tx)),
       h("td", { class: "num" }, fmtRate(RATE[i.dev] && RATE[i.dev].rx)), h("td", { class: "num" }, fmtRate(RATE[i.dev] && RATE[i.dev].tx))))))), { full: true }));
 }

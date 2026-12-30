@@ -2,6 +2,23 @@
 
 Numérotation **1.V.C** : V change avec les nouvelles fonctions, C avec les correctifs (sécurité et bugs).
 
+## 1.2.5
+
+Bypass matériel des boîtiers IBASE IB831 (ex. StreamCore SG250E).
+
+- **Nouveau module `bypass`** (`execute module install bypass`), à n'installer que sur ce matériel. Sans le module, rien ne change (VM, autres boîtiers).
+- **Tous les ports actifs au démarrage** : sur ce matériel, le BIOS laisse port3 et port4 en bypass (ports reliés, sans lien vers le routeur). Avec le module, TL-RouterOS repasse le relais en mode normal à chaque démarrage (et dès l'installation du module).
+- **`config system bypass`** : `set mode normal|bypass` pour relier port3 et port4 à volonté, `set watchdog enable` pour un chien de garde matériel (redémarrage si le routeur se bloque, `watchdog-timeout` en secondes). Page **Réseau > Bypass** dans l'interface web, état du relais dans `get system status`.
+- Rien n'est écrit dans la puce si le matériel n'est pas reconnu avec certitude (puce W83667HG-B et cartes réseau IBASE).
+
+## 1.2.4
+
+Interfaces : ajout et rattachement plus directs.
+
+- **Tableau de bord > Réseau** : bouton « Ajouter : VLAN, agrégat LACP, pont… », interfaces en arborescence (VLAN sous leur port, ports membres sous leur agrégat), rôles en couleur.
+- **Fiche d'un port** : section « Rattaché à ce port » avec ses VLAN et un bouton « Ajouter un VLAN sur ce port » (port parent déjà rempli).
+- **Réseau > Interfaces** : un seul bouton « Ajouter », la création manuelle des interfaces est retirée (les ports physiques existent déjà).
+
 ## 1.2.3
 
 Shell Alpine pour le dépannage, confirmation explicite dans l'interface web.

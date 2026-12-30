@@ -32,6 +32,20 @@ WORDS = {
 }
 
 
+
+def _bypass_now(s):
+    """module bypass tout juste installe : appliquer le relais sans attendre le redemarrage"""
+    from . import hardware
+    from .apply import apply_bypass, ApplyError
+    if not hardware.detect():
+        s.out("Aucun relais de bypass reconnu sur ce materiel : le module ne fera rien.")
+        return
+    try:
+        apply_bypass(s.cfg)
+        s.out("Bypass : %s" % ", ".join("%s %s" % kv for kv in hardware.bypass_state().items()))
+    except ApplyError as e:
+        s.out(str(e))
+
 def start_shell(s):
     """shell Alpine root : super_admin, desactive d'usine, terminal reel seulement, journalise"""
     from .cli import CliError
@@ -143,11 +157,17 @@ def run(s, args):
                 modules.install(rest[1], out=s.out)
             except (KeyError, RuntimeError) as e:
                 raise CliError(str(e))
+            if rest[1] == "bypass":
+                _bypass_now(s)
         elif sub == "remove" and len(rest) == 2:
             try:
                 modules.remove(rest[1], s.cfg, out=s.out)
             except (KeyError, RuntimeError) as e:
                 raise CliError(str(e))
+            if rest[1] == "bypass":
+                from . import hardware
+                if hardware.detect():
+                    hardware.watchdog(False)
         else:
             raise CliError(WORDS[w])
     elif w == "wireguard":

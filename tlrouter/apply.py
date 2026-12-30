@@ -942,7 +942,25 @@ def apply_ips(c, restart_only=False):
 
 # ---------------------------------------------------------------- ensemble
 
+def apply_bypass(c):
+    """relais de bypass et chien de garde (materiel reconnu seulement)"""
+    if DRY["on"] or ROOT:
+        return
+    from . import hardware
+    if not hardware.detect():
+        return
+    b = c.get("system bypass")
+    try:
+        st = hardware.set_bypass(b["mode"])
+        hardware.watchdog(b["watchdog"] == "enable", b["watchdog-timeout"])
+    except OSError as e:
+        raise ApplyError("bypass : %s" % e)
+    if any(v != b["mode"] for v in st.values()):
+        raise ApplyError("bypass : etat obtenu %s" % st)
+
+
 STEPS = [
+    ("bypass", apply_bypass),
     ("noyau", apply_sysctl),
     ("interfaces", apply_links),
     ("adresses", apply_addrs),
@@ -977,6 +995,8 @@ def apply_all(c, steps=None, modules=None):
         skip.add("VRRP")
     if "ips" not in mods:
         skip.add("IPS")
+    if "bypass" not in mods:
+        skip.add("bypass")
     warnings = []
     for name, fn in steps or STEPS:
         if name in skip:
